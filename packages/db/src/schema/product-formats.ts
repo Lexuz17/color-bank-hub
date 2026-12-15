@@ -1,10 +1,12 @@
-import { integer, pgTable, uniqueIndex, varchar } from "drizzle-orm/pg-core";
+import { boolean, integer, pgTable, uniqueIndex, varchar } from "drizzle-orm/pg-core";
 
 /** Category, e.g. Lip Product, Blush, Eyeshadow */
 export const productFormats = pgTable("product_formats", {
   id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
   name: varchar("name").notNull().unique(),
   sortOrder: integer("sort_order").notNull().default(0),
+  /** Allows sibling sub-categories with different base types to map after a warning. */
+  allowCrossBaseBenchmark: boolean("allow_cross_base_benchmark").notNull().default(false),
 });
 
 /** Sub-category, e.g. Lipstick Matte, Liquid Blush */

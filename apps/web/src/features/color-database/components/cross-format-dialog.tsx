@@ -4,12 +4,14 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { cn } from "@/lib/utils";
 
 interface Props {
+  mode: "warning" | "blocked";
   formats: { name: string; count: number }[];
   onBack: () => void;
   onContinue: () => void;
 }
 
-export function CrossFormatDialog({ formats, onBack, onContinue }: Props) {
+export function CrossFormatDialog({ mode, formats, onBack, onContinue }: Props) {
+  const canContinue = mode === "warning";
   return (
     <Dialog open onOpenChange={(open) => !open && onBack()}>
       <DialogContent className="max-w-lg space-y-3">
@@ -21,9 +23,7 @@ export function CrossFormatDialog({ formats, onBack, onContinue }: Props) {
             <div className="space-y-1">
               <DialogTitle className="text-base font-semibold">Cross-format mapping detected</DialogTitle>
               <DialogDescription className="text-xs leading-normal text-muted-foreground">
-                You're mixing products from different base types.
-                <br />
-                The map will still generate, but please read the notes below carefully.
+                You're mixing products from different formats. Please read the notes below carefully.
               </DialogDescription>
             </div>
           </div>
@@ -85,9 +85,11 @@ export function CrossFormatDialog({ formats, onBack, onContinue }: Props) {
           <Button type="button" variant="outline" size="sm" onClick={onBack}>
             Go back & review
           </Button>
-          <Button type="button" size="sm" className="bg-[#b85444] text-white hover:bg-[#a34738]" onClick={onContinue}>
-            I understand - generate anyway
-          </Button>
+          {canContinue && (
+            <Button type="button" size="sm" className="bg-[#b85444] text-white hover:bg-[#a34738]" onClick={onContinue}>
+              I understand - generate anyway
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

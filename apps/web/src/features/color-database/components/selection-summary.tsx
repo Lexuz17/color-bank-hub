@@ -14,8 +14,8 @@ export function SelectionSummary({ count, label, onClear, onMap }: Props) {
       <div className="flex items-start gap-2 rounded-lg border bg-muted/50 p-2.5 leading-relaxed text-muted-foreground">
         <Info className="mt-0.5 size-3.5 shrink-0" />
         <p>
-          <strong className="font-semibold text-foreground">Benchmark rule:</strong> benchmarks can only be set within the same parent format and
-          finish (e.g. Lip Matte Cream ↔ Lip Matte Cream and Matte Lipstick only).
+          <strong className="font-semibold text-foreground">Benchmark rule:</strong> map one sub-category at a time. Different base types within the
+          same parent format can be mapped after reviewing a warning.
         </p>
       </div>
       {count > 0 && (

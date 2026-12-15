@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useProductFormats } from "@/api/product-formats/product-format-queries";
+import { useProductFormats, useSetCrossBaseBenchmark } from "@/api/product-formats/product-format-queries";
 import { PageShell } from "@/components/layout/page-shell";
 import { ApiError } from "@/components/shared/request-feedback";
 import { LoadingState, PageToolbar } from "@/components/shared/workspace-components";
@@ -13,6 +13,7 @@ export function ClassificationConfigPage() {
   const versions = useConfigVersions(formatId);
   const format = formats.data?.find((entry) => entry.id === formatId);
   const activeId = versions.data?.find((version) => version.isActive)?.id;
+  const setCrossBase = useSetCrossBaseBenchmark();
 
   return (
     <PageShell section="Classification Rules">
@@ -50,6 +51,9 @@ export function ClassificationConfigPage() {
             formatName={format.name}
             items={format.items}
             versions={versions.data}
+            allowCrossBaseBenchmark={format.allowCrossBaseBenchmark}
+            onCrossBaseBenchmarkChange={(enabled) => setCrossBase.mutate({ id: format.id, enabled })}
+            isCrossBaseBenchmarkSaving={setCrossBase.isPending}
           />
         )}
       </div>

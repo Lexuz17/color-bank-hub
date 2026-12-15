@@ -43,6 +43,13 @@
       "when": 1795240684279,
       "tag": "0005_concerned_the_twelve",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797346055068,
+      "tag": "0006_old_proteus",
+      "breakpoints": true
     }
   ]
 }

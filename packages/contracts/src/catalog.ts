@@ -42,9 +42,36 @@ export interface FormatItem {
   baseType: string | null;
   count: number;
 }
+
+export type BenchmarkSelectionDecision = "same-format" | "warning" | "blocked";
+
+/**
+ * Same-sub-category selections map normally. A parent explicitly enabled for
+ * cross-base mapping may map different base types with a warning; all other
+ * mixed selections are blocked.
+ */
+export function benchmarkSelectionDecision(
+  items: Pick<FormatItem, "id" | "productFormatId" | "baseType">[],
+  crossBaseBenchmarkParentIds: ReadonlySet<number>,
+): BenchmarkSelectionDecision {
+  const uniqueItems = [...new Map(items.map((item) => [item.id, item])).values()];
+  if (uniqueItems.length <= 1) return "same-format";
+
+  const parentFormats = new Set(uniqueItems.map((item) => item.productFormatId));
+  const baseTypes = new Set(uniqueItems.map((item) => item.baseType));
+  const allBaseTypesKnown = uniqueItems.every((item) => item.baseType !== null);
+
+  const [parentFormatId] = parentFormats;
+  if (parentFormatId !== undefined && crossBaseBenchmarkParentIds.has(parentFormatId) && allBaseTypesKnown && baseTypes.size > 1) {
+    return "warning";
+  }
+  return "blocked";
+}
+
 export interface ProductFormat {
   id: number;
   name: string;
+  allowCrossBaseBenchmark: boolean;
   items: FormatItem[];
   count: number;
 }

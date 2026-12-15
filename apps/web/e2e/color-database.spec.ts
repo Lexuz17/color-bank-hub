@@ -69,7 +69,7 @@ test.describe("Color Database Feature", () => {
     await expect(page.getByText("Golden Honey")).toBeVisible();
 
     // Click Lips category segment (excluding the chevron expand button)
-    const lipsButton = page.getByRole("button", { name: /^Lips \d+/i }).first();
+    const lipsButton = page.getByRole("button", { name: /^Lips/i }).first();
     await lipsButton.click();
 
     // Breadcrumb title updates to 'Lips › All Lips'
@@ -94,6 +94,47 @@ test.describe("Color Database Feature", () => {
 
     // Click Map selected
     await mapBtn.click();
+    await expect(page).toHaveURL(/\/shade-mapping/);
+  });
+
+  test("blocks mixed sub-categories that share a base type", async ({ page }) => {
+    await page.getByRole("checkbox", { name: "Select Crimson Velvet" }).check();
+    await page.getByRole("checkbox", { name: "Select Lip Velvet Sample" }).check();
+    await page.getByRole("button", { name: "Map selected" }).click();
+
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("heading", { name: "Cross-format mapping detected" })).toBeVisible();
+    await expect(dialog.getByText("Pay attention to base ingredients")).toBeVisible();
+    await expect(page.getByRole("button", { name: /generate anyway/i })).toHaveCount(0);
+    await expect(page).toHaveURL(/\/color-database/);
+  });
+
+  test("blocks cross-parent formats from generating a combined map", async ({ page }) => {
+    await page.getByRole("checkbox", { name: "Select Crimson Velvet" }).check();
+    await page.getByRole("checkbox", { name: "Select Golden Honey" }).check();
+    await page.getByRole("button", { name: "Map selected" }).click();
+
+    await expect(page.getByRole("heading", { name: "Cross-format mapping detected" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /generate anyway/i })).toHaveCount(0);
+  });
+
+  test("does not allow cross-base mapping for a parent without that policy", async ({ page }) => {
+    await page.getByRole("checkbox", { name: "Select Golden Honey" }).check();
+    await page.getByRole("checkbox", { name: "Select Powder Foundation Sample" }).check();
+    await page.getByRole("button", { name: "Map selected" }).click();
+
+    await expect(page.getByRole("heading", { name: "Cross-format mapping detected" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /generate anyway/i })).toHaveCount(0);
+  });
+
+  test("allows a cross-base selection within one parent after warning", async ({ page }) => {
+    await page.getByRole("checkbox", { name: "Select Powder Blush Sample" }).check();
+    await page.getByRole("checkbox", { name: "Select Liquid Blush Sample" }).check();
+    await page.getByRole("button", { name: "Map selected" }).click();
+
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("heading", { name: "Cross-format mapping detected" })).toBeVisible();
+    await dialog.getByRole("button", { name: /generate anyway/i }).click();
     await expect(page).toHaveURL(/\/shade-mapping/);
   });
 });

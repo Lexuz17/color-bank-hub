@@ -35,3 +35,8 @@ export async function listFormatItemsByCodes(codes: string[]) {
     .from(productFormatItems)
     .where(inArray(productFormatItems.code, codes));
 }
+
+export async function setCrossBaseBenchmark(id: number, enabled: boolean) {
+  const [format] = await db.update(productFormats).set({ allowCrossBaseBenchmark: enabled }).where(eq(productFormats.id, id)).returning();
+  return format;
+}

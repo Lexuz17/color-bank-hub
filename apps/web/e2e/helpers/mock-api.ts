@@ -17,6 +17,7 @@ export const mockFormats = [
   {
     id: 1,
     name: "Lips",
+    allowCrossBaseBenchmark: false,
     count: 5,
     items: [
       {
@@ -24,13 +25,15 @@ export const mockFormats = [
         productFormatId: 1,
         name: "Matte Lipstick",
         code: "LIP-MATTE",
+        baseType: "Semisolid",
         count: 3,
       },
       {
         id: 2,
         productFormatId: 1,
-        name: "Liquid Tint",
-        code: "LIP-TINT",
+        name: "Lip Velvet",
+        code: "V",
+        baseType: "Semisolid",
         count: 2,
       },
     ],
@@ -38,15 +41,35 @@ export const mockFormats = [
   {
     id: 2,
     name: "Face",
-    count: 4,
+    allowCrossBaseBenchmark: false,
+    count: 5,
     items: [
       {
         id: 3,
         productFormatId: 2,
         name: "Silk Foundation",
         code: "FACE-FND",
+        baseType: "Emulsion",
         count: 4,
       },
+      {
+        id: 6,
+        productFormatId: 2,
+        name: "Powder Foundation",
+        code: "FPD",
+        baseType: "Powder",
+        count: 1,
+      },
+    ],
+  },
+  {
+    id: 3,
+    name: "Blush",
+    allowCrossBaseBenchmark: true,
+    count: 2,
+    items: [
+      { id: 4, productFormatId: 3, name: "Powder Blush", code: "BP", baseType: "Powder", count: 1 },
+      { id: 5, productFormatId: 3, name: "Liquid Blush", code: "BL", baseType: "Emulsion", count: 1 },
     ],
   },
 ];
@@ -106,6 +129,7 @@ export const mockShades = [
       productFormatId: 1,
       name: "Matte Lipstick",
       code: "LIP-MATTE",
+      baseType: "Semisolid",
       count: 3,
     },
   },
@@ -146,6 +170,7 @@ export const mockShades = [
       productFormatId: 1,
       name: "Matte Lipstick",
       code: "LIP-MATTE",
+      baseType: "Semisolid",
       count: 3,
     },
   },
@@ -186,6 +211,7 @@ export const mockShades = [
       productFormatId: 2,
       name: "Silk Foundation",
       code: "FACE-FND",
+      baseType: "Emulsion",
       count: 4,
     },
   },
@@ -227,10 +253,54 @@ export const mockShades = [
       productFormatId: 2,
       name: "Silk Foundation",
       code: "FACE-FND",
+      baseType: "Emulsion",
       count: 4,
     },
   },
 ];
+
+mockShades.push(
+  {
+    ...mockShades[0],
+    id: "shade-5",
+    productId: "prod-3",
+    sku: "PB-01",
+    name: "Powder Blush Sample",
+    hex: "#c77d8d",
+    product: { id: "prod-3", brandId: "brand-1", productFormatItemId: 4, name: "Powder Blush Sample", baseType: "Powder" },
+    formatItem: mockFormats[2].items[0],
+  },
+  {
+    ...mockShades[0],
+    id: "shade-6",
+    productId: "prod-4",
+    sku: "LB-01",
+    name: "Liquid Blush Sample",
+    hex: "#db786f",
+    product: { id: "prod-4", brandId: "brand-1", productFormatItemId: 5, name: "Liquid Blush Sample", baseType: "Emulsion" },
+    formatItem: mockFormats[2].items[1],
+  },
+  {
+    ...mockShades[0],
+    id: "shade-7",
+    productId: "prod-5",
+    sku: "LV-01",
+    name: "Lip Velvet Sample",
+    hex: "#a6586c",
+    product: { id: "prod-5", brandId: "brand-1", productFormatItemId: 2, name: "Lip Velvet Sample", baseType: "Semisolid" },
+    formatItem: mockFormats[0].items[1],
+  },
+  {
+    ...mockShades[2],
+    id: "shade-8",
+    productId: "prod-6",
+    sku: "FP-01",
+    name: "Powder Foundation Sample",
+    hex: "#bdad96",
+    product: { id: "prod-6", brandId: "brand-2", productFormatItemId: 6, name: "Powder Foundation Sample", baseType: "Powder" },
+    formatItem: mockFormats[1].items[1],
+  },
+);
 
 export const mockReports = [
   {
