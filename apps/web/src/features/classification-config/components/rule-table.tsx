@@ -4,7 +4,8 @@ import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
+import { TableColumnHeader } from "@/components/ui/table-column-header";
 
 type Rule = ClassRule & Partial<Pick<SubRule, "family">>;
 
@@ -63,20 +64,23 @@ export function RuleTable({ title, model, rules, onChange, families, fixed }: Pr
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead className="w-8">#</TableHead>
-          {families && <TableHead>Family</TableHead>}
-          <TableHead>Label</TableHead>
+          <TableColumnHeader className="w-8" label="#" />
+          {families && <TableColumnHeader label="Family" />}
+          <TableColumnHeader label="Label" />
           {rangeKeys.map((key) => (
-            <TableHead key={key}>{names[key]}</TableHead>
+            <TableColumnHeader key={key} label={names[key]} />
           ))}
-          <TableHead className="text-right">
-            {!fixed && (
-              <Button size="xs" variant="outline" onClick={() => onChange([...rules, blank])}>
-                <Plus />
-                Add rule
-              </Button>
-            )}
-          </TableHead>
+          <TableColumnHeader
+            className="text-right"
+            label={
+              !fixed ? (
+                <Button size="xs" variant="outline" onClick={() => onChange([...rules, blank])}>
+                  <Plus />
+                  Add rule
+                </Button>
+              ) : null
+            }
+          />
         </TableRow>
       </TableHeader>
       <TableBody>

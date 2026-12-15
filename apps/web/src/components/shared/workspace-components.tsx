@@ -83,8 +83,13 @@ const badgeTypes = {
   "Pending Approval": "warning",
   Disabled: "destructive",
 } as const;
+const colorLabels = new Set(["Warm", "Neutral", "Cool", "Spring", "Summer", "Autumn", "Winter"]);
 export function StatusBadge({ status }: { status: keyof typeof badgeTypes }) {
-  return <Badge variant={badgeTypes[status]}>{status}</Badge>;
+  return (
+    <Badge variant={badgeTypes[status]} className={colorLabels.has(status) ? "rounded-full" : undefined}>
+      {status}
+    </Badge>
+  );
 }
 export function EmptyState({
   title = "No shade mapped yet.",

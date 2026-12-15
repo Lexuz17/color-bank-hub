@@ -1,7 +1,8 @@
 import type { DataInputIssue, DataInputPreviewRow } from "@color-bank-hub/contracts/data-input";
 import { ShadeSwatch } from "@/components/shared/workspace-components";
 import { Badge } from "@/components/ui/badge";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
+import { TableColumnHeader } from "@/components/ui/table-column-header";
 import type { TemplateRow } from "../utils/read-template";
 
 interface Props {
@@ -22,13 +23,13 @@ export function PreviewTable({ rows, preview, errors: errorsByRow, onlyErrors }:
       <Table>
         <TableHeader className="sticky top-0 bg-card">
           <TableRow>
-            <TableHead className="w-12">Row</TableHead>
-            <TableHead>Brand</TableHead>
-            <TableHead>Product</TableHead>
-            <TableHead>Shade</TableHead>
-            <TableHead>Sub</TableHead>
-            <TableHead>Auto</TableHead>
-            <TableHead>Result</TableHead>
+            <TableColumnHeader className="w-12" label="Row" />
+            <TableColumnHeader label="Brand" />
+            <TableColumnHeader label="Product" />
+            <TableColumnHeader label="Shade" />
+            <TableColumnHeader label="Sub" />
+            <TableColumnHeader label="Auto" />
+            <TableColumnHeader label="Result" />
           </TableRow>
         </TableHeader>
         <TableBody>

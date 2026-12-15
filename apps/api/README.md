@@ -40,6 +40,7 @@ All resource paths below begin with `/api`.
 | GET | `/product-formats` | Categories with nested format items and actual shade counts |
 | GET | `/products` | Product lookup, capped at 1,000 records |
 | GET | `/shades` | Search, filter, sort, and paginate shades |
+| GET | `/shades/filter-options` | Distinct selectable values for Color Database filters |
 | GET | `/shades/:id` | Shade, product, brand, and format details |
 | PATCH | `/shades/:id` | Update supported shade fields; recompute metrics when HEX changes |
 | GET | `/classification-configs/active?productFormatItemId=` | Active color cut-offs (season, family, Munsell hue…) of the sub-category's category |
@@ -76,7 +77,7 @@ Lists for shades, reports, and requests return:
 
 Other successful responses return `{data: ...}`. Creation returns HTTP 201. Lists accept `page` and `pageSize` (1–100).
 
-Shade filters: `search` (shade/SKU/product/brand), `brandId`, `productFormatItemId`, `season`, `undertone`, `colorFamily`. Sorting: `sort=name|sku|createdAt|hue|lightness`, `direction=asc|desc`. Report filters: `status=pending|resolved|closed|rejected`. Request filters: `status` and `productFormatItemId`. Enum values are lowercase.
+Shade filters: `search` (shade/SKU/product/brand), `brandId`, `productFormatItemId`, `season`, `undertone`, `colorFamily`, and multi-value Color Database filters `brandName`, `productName`, `formatName`, `undertones`, `seasons`, `hueMunsells`, `colorFamilies`, `valueClasses`, and `chromaClasses` (comma-separated values within a field match any value; separate fields are combined). Sorting: `sort=brand|product|format|name|sku|undertone|season|hueMunsell|colorFamily|valueClass|chromaClass|flag|hex|hue|lightness|lchL|lchC|lchH|labA|labB|createdAt`, `direction=asc|desc`. Report filters: `status=pending|resolved|closed|rejected`. Request filters: `status` and `productFormatItemId`. Enum values are lowercase.
 
 ## Data input
 

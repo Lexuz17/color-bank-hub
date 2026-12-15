@@ -35,7 +35,29 @@ export const shadePatch = shadeInput
   .refine((value) => Object.keys(value).length > 0, "Provide at least one field");
 export type ShadePatch = z.infer<typeof shadePatch>;
 
-export const shadeSort = z.enum(["name", "sku", "createdAt", "hue", "lightness"]);
+export const shadeSort = z.enum([
+  "brand",
+  "product",
+  "format",
+  "name",
+  "sku",
+  "undertone",
+  "season",
+  "hueMunsell",
+  "colorFamily",
+  "valueClass",
+  "chromaClass",
+  "flag",
+  "hex",
+  "hue",
+  "lightness",
+  "lchL",
+  "lchC",
+  "lchH",
+  "labA",
+  "labB",
+  "createdAt",
+]);
 export type ShadeSort = z.infer<typeof shadeSort>;
 
 export const shadeQuery = pagination.extend({
@@ -49,6 +71,15 @@ export const shadeQuery = pagination.extend({
   season: season.optional(),
   colorFamily: name.optional(),
   hueMunsell: name.optional(),
+  brandName: z.preprocess(splitList, z.array(name).max(20)).optional(),
+  productName: z.preprocess(splitList, z.array(name).max(20)).optional(),
+  formatName: z.preprocess(splitList, z.array(name).max(20)).optional(),
+  undertones: z.preprocess(splitList, z.array(undertone).max(3)).optional(),
+  seasons: z.preprocess(splitList, z.array(season).max(5)).optional(),
+  hueMunsells: z.preprocess(splitList, z.array(name).max(20)).optional(),
+  colorFamilies: z.preprocess(splitList, z.array(name).max(20)).optional(),
+  valueClasses: z.preprocess(splitList, z.array(name).max(20)).optional(),
+  chromaClasses: z.preprocess(splitList, z.array(name).max(20)).optional(),
   sort: shadeSort.default("name"),
   direction: z.enum(["asc", "desc"]).default("asc"),
 });
@@ -56,6 +87,18 @@ export const shadeQuery = pagination.extend({
 export type ShadeQuery = z.infer<typeof shadeQuery>;
 /** Query params a client may send (everything optional). */
 export type ShadeParams = z.input<typeof shadeQuery>;
+
+export interface ShadeFilterOptions {
+  brandName: string[];
+  productName: string[];
+  formatName: string[];
+  undertones: Undertone[];
+  seasons: Season[];
+  hueMunsells: string[];
+  colorFamilies: string[];
+  valueClasses: string[];
+  chromaClasses: string[];
+}
 
 export interface StoredShade {
   id: string;

@@ -31,6 +31,8 @@ export async function listShades(query: ShadeQuery) {
   return { ...page, items: await Promise.all(page.items.map(withPhotoUrls)) };
 }
 
+export const listShadeFilterOptions = () => repository.listShadeFilterOptions();
+
 export async function listShadesByIds(ids: string[]) {
   return Promise.all((await repository.listShadesByIds(ids)).map(withPhotoUrls));
 }

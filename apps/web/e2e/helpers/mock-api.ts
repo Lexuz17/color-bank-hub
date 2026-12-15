@@ -83,6 +83,11 @@ export const mockShades = [
     hslH: 349,
     hslS: 28,
     hslL: 55,
+    lchL: 55.2,
+    lchC: 30.1,
+    lchH: 12.4,
+    labA: 24.8,
+    labB: 10.6,
     lipPhotoUrl: null,
     swatchPhotoUrl: null,
     ingredientsInci: "Dimethicone, Silica, Red 7 Lake",
@@ -118,6 +123,11 @@ export const mockShades = [
     hslH: 13,
     hslS: 69,
     hslL: 62,
+    lchL: 62.4,
+    lchC: 53.2,
+    lchH: 45.5,
+    labA: 38.3,
+    labB: 29.7,
     lipPhotoUrl: null,
     swatchPhotoUrl: null,
     ingredientsInci: "Dimethicone, Silica, Red 7 Lake",
@@ -153,6 +163,52 @@ export const mockShades = [
     hslH: 30,
     hslS: 55,
     hslL: 64,
+    lchL: 68.8,
+    lchC: 32.6,
+    lchH: 73.2,
+    labA: 8.1,
+    labB: 27.2,
+    lipPhotoUrl: null,
+    swatchPhotoUrl: null,
+    ingredientsInci: "Aqua, Dimethicone, Iron Oxides",
+    mayContain: null,
+    composition: [{ name: "Iron Oxides", percentage: 4.0 }],
+    brand: { id: "brand-2", name: "Aura Cosmetics", isOwn: false },
+    product: {
+      id: "prod-2",
+      brandId: "brand-2",
+      productFormatItemId: 3,
+      name: "Skin Glow Foundation",
+      baseType: "emulsion",
+    },
+    formatItem: {
+      id: 3,
+      productFormatId: 2,
+      name: "Silk Foundation",
+      code: "FACE-FND",
+      count: 4,
+    },
+  },
+  {
+    id: "shade-4",
+    productId: "prod-2",
+    sku: "SGF-04",
+    name: "Verdant Neutral",
+    hex: "#82a16b",
+    undertone: "neutral" as const,
+    season: "spring" as const,
+    hueMunsell: "5GY",
+    colorFamily: "Green",
+    valueClass: "Light",
+    chromaClass: "Muted",
+    hslH: 94,
+    hslS: 22,
+    hslL: 54,
+    lchL: 61.5,
+    lchC: 31.4,
+    lchH: 129.8,
+    labA: -18.7,
+    labB: 24.5,
     lipPhotoUrl: null,
     swatchPhotoUrl: null,
     ingredientsInci: "Aqua, Dimethicone, Iron Oxides",
@@ -343,6 +399,27 @@ export async function setupApiMocks(page: Page, { authenticated = true }: { auth
       }
     }
 
+    if (pathname === "/shades/filter-options" && method === "GET") {
+      const unique = (values: (string | null | undefined)[]) => [...new Set(values.filter((value): value is string => !!value))].sort();
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          data: {
+            brandName: unique(mockShades.map((shade) => shade.brand.name)),
+            productName: unique(mockShades.map((shade) => shade.product.name)),
+            formatName: unique(mockShades.map((shade) => shade.formatItem?.name)),
+            undertones: unique(mockShades.map((shade) => shade.undertone)),
+            seasons: unique(mockShades.map((shade) => shade.season)),
+            hueMunsells: unique(mockShades.map((shade) => shade.hueMunsell)),
+            colorFamilies: unique(mockShades.map((shade) => shade.colorFamily)),
+            valueClasses: unique(mockShades.map((shade) => shade.valueClass)),
+            chromaClasses: unique(mockShades.map((shade) => shade.chromaClass)),
+          },
+        }),
+      });
+    }
+
     // GET /shades/:id, PATCH /shades/:id
     const shadeIdMatch = pathname.match(/^\/shades\/([^/]+)$/);
     if (shadeIdMatch) {
@@ -371,9 +448,18 @@ export async function setupApiMocks(page: Page, { authenticated = true }: { auth
         const search = url.searchParams.get("search")?.toLowerCase();
         const productFormatId = url.searchParams.get("productFormatId");
         const productFormatItemId = url.searchParams.get("productFormatItemId");
-        let items = mockShades;
+        const itemIds = url.searchParams.get("productFormatItemIds")?.split(",").map(Number);
+        const terms = (key: string) =>
+          url.searchParams
+            .get(key)
+            ?.split(",")
+            .map((value) => value.trim().toLowerCase())
+            .filter(Boolean) ?? [];
+        const includesTerm = (value: string | null | undefined, values: string[]) =>
+          values.length === 0 || values.some((term) => value?.toLowerCase().includes(term));
+        let items = [...mockShades];
         if (search) {
-          items = items.filter((s) => s.name.toLowerCase().includes(search) || s.hex.toLowerCase().includes(search));
+          items = items.filter((s) => [s.name, s.sku, s.hex, s.product.name, s.brand.name].some((value) => value?.toLowerCase().includes(search)));
         }
         if (productFormatId) {
           items = items.filter((s) => s.formatItem?.productFormatId === Number(productFormatId));
@@ -381,6 +467,38 @@ export async function setupApiMocks(page: Page, { authenticated = true }: { auth
         if (productFormatItemId) {
           items = items.filter((s) => s.formatItem?.id === Number(productFormatItemId));
         }
+        if (itemIds?.length) items = items.filter((s) => itemIds.includes(s.formatItem?.id ?? 0));
+        items = items.filter(
+          (s) =>
+            includesTerm(s.brand.name, terms("brandName")) &&
+            includesTerm(s.product.name, terms("productName")) &&
+            includesTerm(s.formatItem?.name, terms("formatName")) &&
+            includesTerm(s.undertone, terms("undertones")) &&
+            includesTerm(s.season, terms("seasons")) &&
+            includesTerm(s.hueMunsell, terms("hueMunsells")) &&
+            includesTerm(s.colorFamily, terms("colorFamilies")) &&
+            includesTerm(s.valueClass, terms("valueClasses")) &&
+            includesTerm(s.chromaClass, terms("chromaClasses")),
+        );
+        const sort = url.searchParams.get("sort");
+        const direction = url.searchParams.get("direction") === "desc" ? -1 : 1;
+        const sortValue = (shade: (typeof mockShades)[number]) => {
+          switch (sort) {
+            case "brand":
+              return shade.brand.name;
+            case "product":
+              return shade.product.name;
+            case "format":
+              return shade.formatItem?.name;
+            case "season":
+              return shade.season;
+            case "undertone":
+              return shade.undertone;
+            default:
+              return shade.name;
+          }
+        };
+        items.sort((a, b) => String(sortValue(a) ?? "").localeCompare(String(sortValue(b) ?? "")) * direction);
         return route.fulfill({
           status: 200,
           contentType: "application/json",

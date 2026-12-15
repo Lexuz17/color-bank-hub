@@ -33,6 +33,10 @@ export async function listShades(c: Ctx) {
   return c.json({ data: await shades.listShades(query) });
 }
 
+export async function listShadeFilterOptions(c: Ctx) {
+  return c.json({ data: await shades.listShadeFilterOptions() });
+}
+
 export async function findShade(c: Ctx) {
   const id = parse(uuid, c.req.param("id"));
   return c.json({ data: await shades.findShade(id, c.get("user").role) });

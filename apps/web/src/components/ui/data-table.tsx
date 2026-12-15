@@ -12,11 +12,11 @@ import {
   getSortedRowModel,
   useReactTable,
 } from "@tanstack/react-table";
-import { ChevronDown, ChevronUp, ChevronsUpDown } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
+import { TableColumnHeader } from "@/components/ui/table-column-header";
 
 interface DataTableProps<TData, TValue> {
   columns: ColumnDef<TData, TValue>[];
@@ -24,12 +24,6 @@ interface DataTableProps<TData, TValue> {
   searchColumn?: string;
   searchPlaceholder?: string;
   pageSize?: number;
-}
-
-function SortIcon({ isSorted }: { isSorted: false | "asc" | "desc" }) {
-  if (isSorted === "asc") return <ChevronUp className="ml-1 inline-block h-3 w-3" />;
-  if (isSorted === "desc") return <ChevronDown className="ml-1 inline-block h-3 w-3" />;
-  return <ChevronsUpDown className="ml-1 inline-block h-3 w-3 text-muted-foreground" />;
 }
 
 export function DataTable<TData, TValue>({
@@ -89,20 +83,12 @@ export function DataTable<TData, TValue>({
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>
                 {headerGroup.headers.map((header) => (
-                  <TableHead key={header.id}>
-                    {header.isPlaceholder ? null : header.column.getCanSort() ? (
-                      <button
-                        type="button"
-                        className="flex cursor-pointer select-none items-center"
-                        onClick={header.column.getToggleSortingHandler()}
-                      >
-                        {flexRender(header.column.columnDef.header, header.getContext())}
-                        <SortIcon isSorted={header.column.getIsSorted()} />
-                      </button>
-                    ) : (
-                      flexRender(header.column.columnDef.header, header.getContext())
-                    )}
-                  </TableHead>
+                  <TableColumnHeader
+                    key={header.id}
+                    label={header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
+                    sortDirection={header.column.getIsSorted()}
+                    onSort={header.column.getCanSort() ? () => header.column.toggleSorting() : undefined}
+                  />
                 ))}
               </TableRow>
             ))}

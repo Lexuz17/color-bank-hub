@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, ilike, inArray, or, count, getTableColumns, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNotNull, or, count, getTableColumns, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { db } from "#api/lib/db.js";
 import { brands, products, productFormatItems, shadeBenchmarks, shades } from "@color-bank-hub/db";
@@ -16,6 +16,8 @@ const view = {
   formatItem: getTableColumns(productFormatItems),
 };
 export async function listShades(query: ShadeQuery) {
+  const textFilter = (column: AnyPgColumn, values?: string[]) =>
+    values?.length ? or(...values.map((value) => ilike(column, `%${value.replace(/[\\%_]/g, "\\$&")}%`))) : undefined;
   const filters: (SQL | undefined)[] = [
     query.brandId ? eq(brands.id, query.brandId) : undefined,
     query.productId ? eq(products.id, query.productId) : undefined,
@@ -26,6 +28,15 @@ export async function listShades(query: ShadeQuery) {
     query.undertone ? eq(shades.undertone, query.undertone) : undefined,
     query.colorFamily ? eq(shades.colorFamily, query.colorFamily) : undefined,
     query.hueMunsell ? eq(shades.hueMunsell, query.hueMunsell) : undefined,
+    textFilter(brands.name, query.brandName),
+    textFilter(products.name, query.productName),
+    textFilter(productFormatItems.name, query.formatName),
+    query.undertones?.length ? inArray(shades.undertone, query.undertones) : undefined,
+    query.seasons?.length ? inArray(shades.season, query.seasons) : undefined,
+    textFilter(shades.hueMunsell, query.hueMunsells),
+    textFilter(shades.colorFamily, query.colorFamilies),
+    textFilter(shades.valueClass, query.valueClasses),
+    textFilter(shades.chromaClass, query.chromaClasses),
   ];
   if (query.search) {
     const pattern = `%${query.search.replace(/[\\%_]/g, "\\$&")}%`;
@@ -33,11 +44,27 @@ export async function listShades(query: ShadeQuery) {
   }
   const where = and(...filters);
   const sortColumn = {
+    brand: brands.name,
+    product: products.name,
+    format: productFormatItems.name,
     name: shades.name,
     sku: shades.sku,
+    undertone: shades.undertone,
+    season: shades.season,
+    hueMunsell: shades.hueMunsell,
+    colorFamily: shades.colorFamily,
+    valueClass: shades.valueClass,
+    chromaClass: shades.chromaClass,
+    flag: sql<boolean>`exists (select 1 from ${shadeBenchmarks} where ${shadeBenchmarks.shadeId} = ${shades.id} or ${shadeBenchmarks.benchmarkShadeId} = ${shades.id})`,
+    hex: shades.hex,
     createdAt: shades.createdAt,
     hue: shades.hslH,
     lightness: shades.hslL,
+    lchL: shades.lchL,
+    lchC: shades.lchC,
+    lchH: shades.lchH,
+    labA: shades.labA,
+    labB: shades.labB,
   }[query.sort];
   const order = query.direction === "asc" ? asc : desc;
   const [rows, totals] = await Promise.all([
@@ -79,6 +106,53 @@ export async function listShades(query: ShadeQuery) {
     },
   };
 }
+
+export async function listShadeFilterOptions() {
+  const [
+    brandsResult,
+    productsResult,
+    formatsResult,
+    undertonesResult,
+    seasonsResult,
+    hueMunsellsResult,
+    familiesResult,
+    valuesResult,
+    chromasResult,
+  ] = await Promise.all([
+    db
+      .selectDistinct({ value: brands.name })
+      .from(shades)
+      .innerJoin(products, eq(products.id, shades.productId))
+      .innerJoin(brands, eq(brands.id, products.brandId))
+      .orderBy(asc(brands.name)),
+    db.selectDistinct({ value: products.name }).from(shades).innerJoin(products, eq(products.id, shades.productId)).orderBy(asc(products.name)),
+    db
+      .selectDistinct({ value: productFormatItems.name })
+      .from(shades)
+      .innerJoin(products, eq(products.id, shades.productId))
+      .innerJoin(productFormatItems, eq(productFormatItems.id, products.productFormatItemId))
+      .orderBy(asc(productFormatItems.name)),
+    db.selectDistinct({ value: shades.undertone }).from(shades).where(isNotNull(shades.undertone)).orderBy(asc(shades.undertone)),
+    db.selectDistinct({ value: shades.season }).from(shades).where(isNotNull(shades.season)).orderBy(asc(shades.season)),
+    db.selectDistinct({ value: shades.hueMunsell }).from(shades).where(isNotNull(shades.hueMunsell)).orderBy(asc(shades.hueMunsell)),
+    db.selectDistinct({ value: shades.colorFamily }).from(shades).where(isNotNull(shades.colorFamily)).orderBy(asc(shades.colorFamily)),
+    db.selectDistinct({ value: shades.valueClass }).from(shades).where(isNotNull(shades.valueClass)).orderBy(asc(shades.valueClass)),
+    db.selectDistinct({ value: shades.chromaClass }).from(shades).where(isNotNull(shades.chromaClass)).orderBy(asc(shades.chromaClass)),
+  ]);
+  const nonNull = <T>(rows: { value: T | null }[]) => rows.map(({ value }) => value).filter((value): value is T => value !== null);
+  return {
+    brandName: nonNull(brandsResult),
+    productName: nonNull(productsResult),
+    formatName: nonNull(formatsResult),
+    undertones: nonNull(undertonesResult),
+    seasons: nonNull(seasonsResult),
+    hueMunsells: nonNull(hueMunsellsResult),
+    colorFamilies: nonNull(familiesResult),
+    valueClasses: nonNull(valuesResult),
+    chromaClasses: nonNull(chromasResult),
+  };
+}
+
 export async function listShadesByIds(ids: string[]) {
   const rows = await db
     .select(view)

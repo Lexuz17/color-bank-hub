@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { ArrowUpDown } from "lucide-react";
 import { useBrands } from "@/api/brands/brand-queries";
 import { useShades } from "@/api/shades/shade-queries";
 import { useUpdateShade } from "@/features/color-database/hooks/shade-mutations";
 import type { Season } from "@color-bank-hub/contracts/common";
 import type { Shade, ShadeSort } from "@color-bank-hub/contracts/shade";
 import { SearchInput, ShadeSwatch, StatusBadge, LoadingState } from "@/components/shared/workspace-components";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
+import { TableColumnHeader } from "@/components/ui/table-column-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
@@ -112,24 +112,14 @@ export function ShadeDatabase({
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Brand</TableHead>
-                  <TableHead>Product name</TableHead>
-                  <TableHead aria-sort={sort === "name" ? (direction === "asc" ? "ascending" : "descending") : "none"}>
-                    <button type="button" className="flex items-center gap-1" onClick={() => sortBy("name")}>
-                      Shade name
-                      <ArrowUpDown className="size-3" />
-                    </button>
-                  </TableHead>
-                  <TableHead aria-sort={sort === "sku" ? (direction === "asc" ? "ascending" : "descending") : "none"}>
-                    <button type="button" className="flex items-center gap-1" onClick={() => sortBy("sku")}>
-                      SKU
-                      <ArrowUpDown className="size-3" />
-                    </button>
-                  </TableHead>
-                  <TableHead>Undertone</TableHead>
-                  <TableHead>Season</TableHead>
-                  <TableHead>HEX</TableHead>
-                  {editable && <TableHead>Action</TableHead>}
+                  <TableColumnHeader label="Brand" />
+                  <TableColumnHeader label="Product name" />
+                  <TableColumnHeader label="Shade name" sortDirection={sort === "name" ? direction : false} onSort={() => sortBy("name")} />
+                  <TableColumnHeader label="SKU" sortDirection={sort === "sku" ? direction : false} onSort={() => sortBy("sku")} />
+                  <TableColumnHeader label="Undertone" />
+                  <TableColumnHeader label="Season" />
+                  <TableColumnHeader label="HEX" />
+                  {editable && <TableColumnHeader label="Action" />}
                 </TableRow>
               </TableHeader>
               <TableBody>

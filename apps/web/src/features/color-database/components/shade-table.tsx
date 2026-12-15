@@ -1,11 +1,13 @@
-import type { Shade } from "@color-bank-hub/contracts/shade";
+import type { Shade, ShadeSort } from "@color-bank-hub/contracts/shade";
 import { useRef } from "react";
 import { ShadeSwatch, StatusBadge } from "@/components/shared/workspace-components";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TableColumnHeader } from "@/components/ui/table-column-header";
 import { LinkedShades } from "@/components/shared/linked-shades";
+import type { ShadeFilters, ShadeFilterKey, ShadeFilterOptions } from "./shade-filter-types";
 
 interface Props {
   shades: Shade[];
@@ -13,6 +15,12 @@ interface Props {
 
   // Show the sub-category when rows of several formats are mixed.
   showFormat: boolean;
+  sort: ShadeSort;
+  direction: "asc" | "desc";
+  onSort: (column: ShadeSort) => void;
+  filters: ShadeFilters;
+  filterOptions: ShadeFilterOptions;
+  onFilterToggle: (key: ShadeFilterKey, value: string, checked: boolean) => void;
   onToggle: (shade: Shade, checked: boolean) => void;
   onToggleAll: (shades: Shade[], checked: boolean) => void;
 }
@@ -22,7 +30,54 @@ const toneLabels = { warm: "Warm", neutral: "Neutral", cool: "Cool" } as const;
 
 const one = (value: number | null) => (value === null ? "—" : String(Number(value.toFixed(1))));
 
-export function ShadeTable({ shades, selected, showFormat, onToggle, onToggleAll }: Props) {
+function ShadeColumnHead({
+  label,
+  column,
+  filterKey,
+  selectedValues,
+  options,
+  sort,
+  direction,
+  onSort,
+  onFilterToggle,
+}: {
+  label: string;
+  column?: ShadeSort;
+  filterKey?: ShadeFilterKey;
+  selectedValues?: string[];
+  options?: string[];
+  sort: ShadeSort;
+  direction: "asc" | "desc";
+  onSort: (column: ShadeSort) => void;
+  onFilterToggle: (key: ShadeFilterKey, value: string, checked: boolean) => void;
+}) {
+  return (
+    <TableColumnHeader
+      label={label}
+      sortDirection={sort === column ? direction : false}
+      onSort={column ? () => onSort(column) : undefined}
+      filter={
+        filterKey
+          ? { label, options: options ?? [], selected: selectedValues ?? [], onToggle: (value, checked) => onFilterToggle(filterKey, value, checked) }
+          : undefined
+      }
+    />
+  );
+}
+
+export function ShadeTable({
+  shades,
+  selected,
+  showFormat,
+  sort,
+  direction,
+  filters,
+  filterOptions,
+  onSort,
+  onFilterToggle,
+  onToggle,
+  onToggleAll,
+}: Props) {
   const lastPicked = useRef<number | null>(null);
 
   function pick(index: number, shade: Shade, event: Event) {
@@ -48,26 +103,118 @@ export function ShadeTable({ shades, selected, showFormat, onToggle, onToggleAll
                 aria-label="Select all shades on this page"
               />
             </TableHead>
-            <TableHead>Brand</TableHead>
-            <TableHead>Product name</TableHead>
-            {showFormat && <TableHead>Format</TableHead>}
-            <TableHead>Shade name</TableHead>
-            <TableHead>Undertone</TableHead>
-            <TableHead>Season</TableHead>
-            <TableHead>Hue Munsell</TableHead>
-            <TableHead>Family</TableHead>
-            <TableHead>Value</TableHead>
-            <TableHead>Chroma</TableHead>
-            <TableHead>Flag</TableHead>
-            <TableHead>Hue</TableHead>
-            <TableHead>Lightness</TableHead>
-            <TableHead>Benchmark for</TableHead>
-            <TableHead>Benchmarked to</TableHead>
-            <TableHead>L</TableHead>
-            <TableHead>C</TableHead>
-            <TableHead>h</TableHead>
-            <TableHead>a</TableHead>
-            <TableHead>b</TableHead>
+            <ShadeColumnHead
+              label="Brand"
+              column="brand"
+              filterKey="brandName"
+              selectedValues={filters.brandName}
+              options={filterOptions.brandName}
+              sort={sort}
+              direction={direction}
+              onSort={onSort}
+              onFilterToggle={onFilterToggle}
+            />
+            <ShadeColumnHead
+              label="Product name"
+              column="product"
+              filterKey="productName"
+              selectedValues={filters.productName}
+              options={filterOptions.productName}
+              sort={sort}
+              direction={direction}
+              onSort={onSort}
+              onFilterToggle={onFilterToggle}
+            />
+            {showFormat && (
+              <ShadeColumnHead
+                label="Format"
+                column="format"
+                filterKey="formatName"
+                selectedValues={filters.formatName}
+                options={filterOptions.formatName}
+                sort={sort}
+                direction={direction}
+                onSort={onSort}
+                onFilterToggle={onFilterToggle}
+              />
+            )}
+            <ShadeColumnHead label="Shade name" column="name" sort={sort} direction={direction} onSort={onSort} onFilterToggle={onFilterToggle} />
+            <ShadeColumnHead
+              label="Undertone"
+              column="undertone"
+              filterKey="undertones"
+              selectedValues={filters.undertones}
+              options={filterOptions.undertones}
+              sort={sort}
+              direction={direction}
+              onSort={onSort}
+              onFilterToggle={onFilterToggle}
+            />
+            <ShadeColumnHead
+              label="Season"
+              column="season"
+              filterKey="seasons"
+              selectedValues={filters.seasons}
+              options={filterOptions.seasons}
+              sort={sort}
+              direction={direction}
+              onSort={onSort}
+              onFilterToggle={onFilterToggle}
+            />
+            <ShadeColumnHead
+              label="Hue Munsell"
+              column="hueMunsell"
+              filterKey="hueMunsells"
+              selectedValues={filters.hueMunsells}
+              options={filterOptions.hueMunsells}
+              sort={sort}
+              direction={direction}
+              onSort={onSort}
+              onFilterToggle={onFilterToggle}
+            />
+            <ShadeColumnHead
+              label="Family"
+              column="colorFamily"
+              filterKey="colorFamilies"
+              selectedValues={filters.colorFamilies}
+              options={filterOptions.colorFamilies}
+              sort={sort}
+              direction={direction}
+              onSort={onSort}
+              onFilterToggle={onFilterToggle}
+            />
+            <ShadeColumnHead
+              label="Value"
+              column="valueClass"
+              filterKey="valueClasses"
+              selectedValues={filters.valueClasses}
+              options={filterOptions.valueClasses}
+              sort={sort}
+              direction={direction}
+              onSort={onSort}
+              onFilterToggle={onFilterToggle}
+            />
+            <ShadeColumnHead
+              label="Chroma"
+              column="chromaClass"
+              filterKey="chromaClasses"
+              selectedValues={filters.chromaClasses}
+              options={filterOptions.chromaClasses}
+              sort={sort}
+              direction={direction}
+              onSort={onSort}
+              onFilterToggle={onFilterToggle}
+            />
+            <ShadeColumnHead label="Flag" sort={sort} direction={direction} onSort={onSort} onFilterToggle={onFilterToggle} />
+            <ShadeColumnHead label="Hue" column="hue" sort={sort} direction={direction} onSort={onSort} onFilterToggle={onFilterToggle} />
+            <ShadeColumnHead label="Lightness" column="lightness" sort={sort} direction={direction} onSort={onSort} onFilterToggle={onFilterToggle} />
+            <TableColumnHeader label="Benchmark for" />
+            <TableColumnHeader label="Benchmarked to" />
+            <ShadeColumnHead label="L" column="lchL" sort={sort} direction={direction} onSort={onSort} onFilterToggle={onFilterToggle} />
+            <ShadeColumnHead label="C" column="lchC" sort={sort} direction={direction} onSort={onSort} onFilterToggle={onFilterToggle} />
+            <ShadeColumnHead label="h" column="lchH" sort={sort} direction={direction} onSort={onSort} onFilterToggle={onFilterToggle} />
+            <ShadeColumnHead label="a" column="labA" sort={sort} direction={direction} onSort={onSort} onFilterToggle={onFilterToggle} />
+            <ShadeColumnHead label="b" column="labB" sort={sort} direction={direction} onSort={onSort} onFilterToggle={onFilterToggle} />
           </TableRow>
         </TableHeader>
         <TableBody>

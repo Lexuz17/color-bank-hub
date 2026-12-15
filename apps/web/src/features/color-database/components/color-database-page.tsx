@@ -1,9 +1,9 @@
 import { benchmarkAllowedWith, breaksBenchmarkRule } from "@color-bank-hub/contracts/catalog";
-import type { Shade } from "@color-bank-hub/contracts/shade";
+import type { Shade, ShadeSort } from "@color-bank-hub/contracts/shade";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useProductFormats } from "@/api/product-formats/product-format-queries";
-import { useInfiniteShades } from "@/api/shades/shade-queries";
+import { useInfiniteShades, useShadeFilterOptions } from "@/api/shades/shade-queries";
 import { PageShell } from "@/components/layout/page-shell";
 import { ApiError } from "@/components/shared/request-feedback";
 import { LoadingState, SearchInput } from "@/components/shared/workspace-components";
@@ -12,14 +12,29 @@ import { useLoadMoreOnScroll } from "../hooks/use-load-more-on-scroll";
 import { CrossFormatDialog } from "./cross-format-dialog";
 import { FormatSidebar } from "./format-sidebar";
 import { ShadeTable } from "./shade-table";
+import type { ShadeFilters, ShadeFilterKey } from "./shade-filter-types";
 
 const PAGE_SIZE = 50;
 
 export function ColorDatabasePage() {
   const navigate = useNavigate();
   const formats = useProductFormats();
+  const filterOptions = useShadeFilterOptions();
   const [itemIds, setItemIds] = useState<number[]>([]);
   const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState<ShadeFilters>({
+    brandName: [],
+    productName: [],
+    formatName: [],
+    undertones: [],
+    seasons: [],
+    hueMunsells: [],
+    colorFamilies: [],
+    valueClasses: [],
+    chromaClasses: [],
+  });
+  const [sort, setSort] = useState<ShadeSort>("name");
+  const [direction, setDirection] = useState<"asc" | "desc">("asc");
   const [selected, setSelected] = useState<Map<string, Shade>>(new Map());
   const [crossFormatOpen, setCrossFormatOpen] = useState(false);
 
@@ -27,6 +42,9 @@ export function ColorDatabasePage() {
     pageSize: PAGE_SIZE,
     search: search || undefined,
     productFormatItemIds: itemIds.join(",") || undefined,
+    ...Object.fromEntries(Object.entries(filters).map(([key, values]) => [key, values.length ? values.join(",") : undefined])),
+    sort,
+    direction,
   });
 
   const loadedShades = shades.data?.pages.flatMap((page) => page.items) ?? [];
@@ -62,6 +80,18 @@ export function ColorDatabasePage() {
     setItemIds(next);
     // Unticking a format drops its selected shades. "All formats" (empty) keeps the selection.
     if (next.length > 0) setSelected(new Map([...selected].filter(([, shade]) => next.includes(shade.formatItem.id))));
+  }
+
+  function toggleFilter(key: ShadeFilterKey, value: string, checked: boolean) {
+    setFilters((current) => ({
+      ...current,
+      [key]: checked ? [...new Set([...current[key], value])] : current[key].filter((selectedValue) => selectedValue !== value),
+    }));
+  }
+
+  function sortBy(column: ShadeSort) {
+    setDirection((current) => (sort === column && current === "asc" ? "desc" : "asc"));
+    setSort(column);
   }
 
   function toggleShade(shade: Shade, checked: boolean) {
@@ -154,13 +184,15 @@ export function ColorDatabasePage() {
             </p>
           )}
         </div>
-        <SearchInput
-          value={search}
-          onValueChange={(value) => {
-            setSearch(value);
-          }}
-          className="w-full sm:w-72"
-        />
+        <div className="flex w-full items-center gap-2 sm:w-auto">
+          <SearchInput
+            value={search}
+            onValueChange={(value) => {
+              setSearch(value);
+            }}
+            className="w-full sm:w-72"
+          />
+        </div>
       </div>
 
       <div>
@@ -174,7 +206,31 @@ export function ColorDatabasePage() {
           </div>
         ) : (
           <>
-            <ShadeTable shades={loadedShades} selected={selected} showFormat={itemIds.length !== 1} onToggle={toggleShade} onToggleAll={toggleAll} />
+            <ShadeTable
+              shades={loadedShades}
+              selected={selected}
+              showFormat={itemIds.length !== 1}
+              sort={sort}
+              direction={direction}
+              filters={filters}
+              filterOptions={
+                filterOptions.data ?? {
+                  brandName: [],
+                  productName: [],
+                  formatName: [],
+                  undertones: [],
+                  seasons: [],
+                  hueMunsells: [],
+                  colorFamilies: [],
+                  valueClasses: [],
+                  chromaClasses: [],
+                }
+              }
+              onSort={sortBy}
+              onFilterToggle={toggleFilter}
+              onToggle={toggleShade}
+              onToggleAll={toggleAll}
+            />
             <div ref={bottomMarkerRef} className="px-5 py-4 text-center text-[11px] text-muted-foreground">
               {shades.isFetchingNextPage ? "Loading more…" : `${loadedShades.length} of ${total} shades`}
             </div>
