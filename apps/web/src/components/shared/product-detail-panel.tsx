@@ -32,13 +32,11 @@ const classificationTagStyle = { backgroundColor: "#efeeeb", color: "#292724" };
 function contrastColor(hex: string) {
   const match = /^#([\da-f]{6})$/i.exec(hex);
   if (!match) return "#000000";
-  const channels = match[1].match(/[\da-f]{2}/gi)?.map((channel) => Number.parseInt(channel, 16) / 255);
+  const channels = match[1].match(/[\da-f]{2}/gi)?.map((channel) => Number.parseInt(channel, 16));
   if (channels?.length !== 3) return "#000000";
-  const [red, green, blue] = channels.map((channel) => (channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4));
-  const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-  const contrastWithBlack = (luminance + 0.05) / 0.05;
-  const contrastWithWhite = 1.05 / (luminance + 0.05);
-  return contrastWithBlack >= contrastWithWhite ? "#000000" : "#ffffff";
+  const [red, green, blue] = channels;
+  const perceivedBrightness = (red * 299 + green * 587 + blue * 114) / 1000 / 255;
+  return perceivedBrightness >= 0.55 ? "#000000" : "#ffffff";
 }
 
 export function ProductDetailPanel({ shade }: { shade: ShadeProfile }) {
@@ -55,7 +53,10 @@ export function ProductDetailPanel({ shade }: { shade: ShadeProfile }) {
       <section className="space-y-1.5 border-b p-3">
         <div className="flex items-center justify-between">
           <strong className="font-medium">{shade.brand}</strong>
-          <code className="rounded-sm px-1.5 py-0.5 text-[10px]" style={{ backgroundColor: shade.hex, color: contrastColor(shade.hex) }}>
+          <code
+            className="rounded-sm px-1.5 py-0.5 text-[10px] font-semibold"
+            style={{ backgroundColor: shade.hex, color: contrastColor(shade.hex) }}
+          >
             {shade.hex}
           </code>
         </div>

@@ -179,8 +179,26 @@ export function ShadeMap({
 
   useImperativeHandle(ref, () => ({
     png: () => {
+      const instance = chart.current;
+      if (!instance) return "";
       const background = box.current ? getComputedStyle(box.current).getPropertyValue("--card").trim() : "#fff";
-      return chart.current?.getDataURL({ type: "png", pixelRatio: 2, backgroundColor: background }) ?? "";
+      const option = instance.getOption() as {
+        series?: { data?: { id?: string; itemStyle?: Record<string, unknown> }[] }[];
+      };
+      const series = option.series ?? [];
+      const exportSeries = series.map((entry) => ({
+        data: entry.data?.map((item) =>
+          item.id === activeId ? { ...item, itemStyle: { ...item.itemStyle, borderColor: background, borderWidth: 1 } } : item,
+        ),
+      }));
+
+      // Keep the selected ring in the interactive map, but omit it from the downloaded image.
+      instance.setOption({ series: exportSeries } as EChartsCoreOption);
+      try {
+        return instance.getDataURL({ type: "png", pixelRatio: 2, backgroundColor: background });
+      } finally {
+        instance.setOption({ series: series.map((entry) => ({ data: entry.data })) } as EChartsCoreOption);
+      }
     },
   }));
 
