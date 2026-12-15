@@ -13,3 +13,7 @@ export function getShadeFilterOptions(signal?: AbortSignal) {
 export function getShade(id: string, signal?: AbortSignal) {
   return get<Shade>(`/shades/${id}`, undefined, signal);
 }
+
+export function getSimilarShades(id: string, signal?: AbortSignal) {
+  return get<Shade[]>(`/shades/${id}/similar`, undefined, signal);
+}

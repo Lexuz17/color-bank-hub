@@ -10,7 +10,7 @@ import { EmptyState, LoadingState } from "@/components/shared/workspace-componen
 import { Button } from "@/components/ui/button";
 import { useActiveConfig } from "@/api/classification-configs/classification-config-queries";
 import { useProductFormats } from "@/api/product-formats/product-format-queries";
-import { useShade, useShades } from "@/api/shades/shade-queries";
+import { useShade, useShades, useSimilarShades } from "@/api/shades/shade-queries";
 import type { AxisKey } from "@/components/shared/map-axes";
 import { MapToolbar } from "./map-toolbar";
 import { MappingSidebar } from "./mapping-sidebar";
@@ -41,6 +41,7 @@ export function ShadeMappingPage() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const shadeDetail = useShade(activeId);
   const activeShade = shadeDetail.data;
+  const similarShades = useSimilarShades(activeId);
 
   const [zoom, setZoom] = useState(1);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -210,6 +211,17 @@ export function ShadeMappingPage() {
               hex: activeShade.hex,
               undertone: activeShade.undertone ? labels[activeShade.undertone] : null,
               season: activeShade.season ? labels[activeShade.season] : null,
+              hueMunsell: activeShade.hueMunsell,
+              valueClass: activeShade.valueClass,
+              chromaClass: activeShade.chromaClass,
+              similarShades: (similarShades.data ?? []).map((shade) => ({
+                id: shade.id,
+                brand: shade.brand.name,
+                product: shade.product.name,
+                shade: shade.name,
+                hex: shade.hex,
+                lipPhotoUrl: shade.lipPhotoUrl,
+              })),
               format: activeShade.formatItem.name,
               tags: [],
               benchmarkedTo: activeShade.benchmarkedTo?.map((ref) => `${ref.brand} ${ref.product} ${ref.name}`),

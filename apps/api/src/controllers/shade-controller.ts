@@ -42,6 +42,11 @@ export async function findShade(c: Ctx) {
   return c.json({ data: await shades.findShade(id, c.get("user").role) });
 }
 
+export async function findSimilarShades(c: Ctx) {
+  const id = parse(uuid, c.req.param("id"));
+  return c.json({ data: await shades.findSimilarShades(id) });
+}
+
 export async function updateShade(c: Ctx) {
   const id = parse(uuid, c.req.param("id"));
   const input = parse(shadePatch, await c.req.json());

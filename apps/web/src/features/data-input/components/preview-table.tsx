@@ -1,5 +1,5 @@
 import type { DataInputIssue, DataInputPreviewRow } from "@color-bank-hub/contracts/data-input";
-import { ShadeSwatch } from "@/components/shared/workspace-components";
+import { ShadeSwatch, StatusBadge } from "@/components/shared/workspace-components";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
 import { TableColumnHeader } from "@/components/ui/table-column-header";
@@ -67,16 +67,8 @@ export function PreviewTable({ rows, preview, errors: errorsByRow, onlyErrors }:
                 <TableCell>
                   <span className="flex flex-wrap gap-1">
                     {computed?.colorFamily && <Badge variant="secondary">{computed.colorFamily}</Badge>}
-                    {isLabelVariant(computed?.undertone) && (
-                      <Badge variant={computed.undertone} className="capitalize">
-                        {computed.undertone}
-                      </Badge>
-                    )}
-                    {isLabelVariant(computed?.season) && (
-                      <Badge variant={computed.season} className="capitalize">
-                        {computed.season}
-                      </Badge>
-                    )}
+                    {isLabelVariant(computed?.undertone) && <StatusBadge status={capitalize(computed.undertone)} />}
+                    {isLabelVariant(computed?.season) && <StatusBadge status={capitalize(computed.season)} />}
                   </span>
                 </TableCell>
                 <TableCell className="space-y-0.5">
@@ -101,3 +93,5 @@ export function PreviewTable({ rows, preview, errors: errorsByRow, onlyErrors }:
     </div>
   );
 }
+
+const capitalize = <T extends string>(value: T): Capitalize<T> => (value[0].toUpperCase() + value.slice(1)) as Capitalize<T>;

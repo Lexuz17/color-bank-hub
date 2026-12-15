@@ -53,12 +53,12 @@ interface Props {
   compact?: boolean;
 }
 
-const SEASON_TINTS: Record<string, string> = {
-  spring: "--warning",
-  summer: "--muted",
-  autumn: "--secondary",
-  winter: "--info",
-  neutral: "--success",
+const SEASON_COLORS: Record<string, { light: [string, string]; dark: [string, string] }> = {
+  spring: { light: ["#fff0d8", "#915f22"], dark: ["#49371f", "#f2d5a2"] },
+  summer: { light: ["#efe8ff", "#6740a0"], dark: ["#382c4c", "#d4bdff"] },
+  autumn: { light: ["#f8e5df", "#994d3d"], dark: ["#492f2a", "#f0b6a5"] },
+  winter: { light: ["#e6effb", "#315f91"], dark: ["#29384c", "#bdd1ef"] },
+  neutral: { light: ["#eaf2e0", "#4f7138"], dark: ["#2e3c28", "#bfd5a7"] },
 };
 
 const SIDES = [
@@ -410,14 +410,18 @@ export function ShadeMap({
       const separate = (regions: Region[]) => {
         for (const [x1, y1, x2, y2] of bordersOf(regions)) lines.push([at(x1, y1), at(x2, y2)]);
       };
-      const pill = (tint: string) => ({
-        color: token(`${tint}-foreground`),
-        backgroundColor: token(tint),
-        fontSize: 11,
-        fontWeight: 600,
-        padding: [3, 8],
-        borderRadius: 10,
-      });
+      const darkMode = element.closest(".dark") !== null;
+      const pill = (season: string) => {
+        const [backgroundColor, color] = SEASON_COLORS[season]?.[darkMode ? "dark" : "light"] ?? [token("--muted"), muted];
+        return {
+          color,
+          backgroundColor,
+          fontSize: 11,
+          fontWeight: 600,
+          padding: [3, 8],
+          borderRadius: 999,
+        };
+      };
       if (view === "custom") {
         lines.push({ xAxis: xOf(0.5) }, { yAxis: yOf(0.5) });
       } else if (config && family) {
@@ -474,7 +478,7 @@ export function ShadeMap({
             cell.label.replace(/^./, (letter) => letter.toUpperCase()),
             {
               position: inner ? "inside" : corner,
-              ...pill(SEASON_TINTS[cell.label] ?? "--muted"),
+              ...pill(cell.label),
             },
           );
         }

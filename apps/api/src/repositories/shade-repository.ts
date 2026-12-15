@@ -107,6 +107,31 @@ export async function listShades(query: ShadeQuery) {
   };
 }
 
+export async function findSimilarShades(id: string) {
+  const [target] = await db.select({ labL: shades.labL, labA: shades.labA, labB: shades.labB }).from(shades).where(eq(shades.id, id));
+  if (!target) fail("NOT_FOUND", "Shade not found");
+  if (target.labL === null || target.labA === null || target.labB === null) return [];
+  const distance = sql<number>`sqrt(power(${shades.labL} - ${target.labL}, 2) + power(${shades.labA} - ${target.labA}, 2) + power(${shades.labB} - ${target.labB}, 2))`;
+  const rows = await db
+    .select(view)
+    .from(shades)
+    .innerJoin(products, eq(products.id, shades.productId))
+    .innerJoin(brands, eq(brands.id, products.brandId))
+    .innerJoin(productFormatItems, eq(productFormatItems.id, products.productFormatItemId))
+    .where(and(sql`${shades.id} <> ${id}`, isNotNull(shades.labL), isNotNull(shades.labA), isNotNull(shades.labB)))
+    .orderBy(asc(distance), asc(shades.id))
+    .limit(5);
+  const links = await listBenchmarkLinks(rows.map(({ shade }) => shade.id));
+  return rows.map(({ shade, product, brand, formatItem }) => ({
+    ...shade,
+    product,
+    brand,
+    formatItem,
+    benchmarkedTo: links.benchmarkedTo.get(shade.id) ?? [],
+    benchmarkFor: links.benchmarkFor.get(shade.id) ?? [],
+  }));
+}
+
 export async function listShadeFilterOptions() {
   const [
     brandsResult,

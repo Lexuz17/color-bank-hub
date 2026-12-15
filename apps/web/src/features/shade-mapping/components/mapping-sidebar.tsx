@@ -7,7 +7,7 @@ import { useDeferredValue, useState } from "react";
 import { useBrands } from "@/api/brands/brand-queries";
 import { useProducts } from "@/api/products/product-queries";
 import { useShades } from "@/api/shades/shade-queries";
-import { SearchInput, ShadeSwatch } from "@/components/shared/workspace-components";
+import { SearchInput, ShadeSwatch, StatusBadge } from "@/components/shared/workspace-components";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
@@ -25,7 +25,7 @@ const noFilters = {
 // API max page size. shortcut: no paging in the list; users narrow it with filters.
 const LIST_LIMIT = 100;
 
-const capitalize = (text: string) => text[0].toUpperCase() + text.slice(1);
+const capitalize = <T extends string>(text: T): Capitalize<T> => (text[0].toUpperCase() + text.slice(1)) as Capitalize<T>;
 
 interface Props {
   formats: ProductFormat[];
@@ -206,15 +206,12 @@ function SkuList({ productFormatItemId, selected, onSelectedChange, activeId, on
                 >
                   {shade.name}
                 </button>
-                <span className="block truncate text-[10px] text-muted-foreground">
-                  {[
-                    shade.brand.name,
-                    shade.product.name,
-                    shade.season && capitalize(shade.season),
-                    shade.hueMunsell && (munsellHues[shade.hueMunsell] ?? shade.hueMunsell),
-                  ]
-                    .filter(Boolean)
-                    .join(" • ")}
+                <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px] text-muted-foreground">
+                  <span className="truncate">
+                    {shade.brand.name} · {shade.product.name}
+                  </span>
+                  {shade.season && <StatusBadge status={capitalize(shade.season)} />}
+                  {shade.hueMunsell && <span>{munsellHues[shade.hueMunsell] ?? shade.hueMunsell}</span>}
                 </span>
               </span>
             </label>

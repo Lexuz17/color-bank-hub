@@ -1,6 +1,6 @@
 import type { ShadeParams } from "@color-bank-hub/contracts/shade";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { getShade, getShadeFilterOptions, getShades } from "./shades.api";
+import { getShade, getShadeFilterOptions, getShades, getSimilarShades } from "./shades.api";
 
 export const useShadeFilterOptions = () =>
   useQuery({
@@ -30,6 +30,13 @@ export const useShade = (id: string | null) =>
   useQuery({
     queryKey: ["shades", "detail", id],
     queryFn: ({ signal }) => getShade(id ?? "", signal),
+    enabled: !!id,
+  });
+
+export const useSimilarShades = (id: string | null) =>
+  useQuery({
+    queryKey: ["shades", "similar", id],
+    queryFn: ({ signal }) => getSimilarShades(id ?? "", signal),
     enabled: !!id,
   });
 

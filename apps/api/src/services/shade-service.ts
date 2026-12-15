@@ -41,6 +41,10 @@ export async function findShade(id: string, role: Role) {
   return withPhotoUrls(visibleShade(await repository.findShade(id), role));
 }
 
+export async function findSimilarShades(id: string) {
+  return Promise.all((await repository.findSimilarShades(id)).map(withPhotoUrls));
+}
+
 export const findShadesForImport = (input: { productIds: string[]; names: string[]; skus: string[] }) => repository.findShadesForImport(input);
 export const findBenchmarkCandidates = (names: string[]) => repository.findBenchmarkCandidates(names);
 
