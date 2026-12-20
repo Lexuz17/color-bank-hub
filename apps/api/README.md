@@ -77,7 +77,7 @@ Lists for shades, reports, and requests return:
 
 Other successful responses return `{data: ...}`. Creation returns HTTP 201. Lists accept `page` and `pageSize` (1–100).
 
-Shade filters: `search` (shade/SKU/product/brand), `brandId`, `productFormatItemId`, `season`, `undertone`, `colorFamily`, and multi-value Color Database filters `brandName`, `productName`, `formatName`, `undertones`, `seasons`, `hueMunsells`, `colorFamilies`, `valueClasses`, and `chromaClasses` (comma-separated values within a field match any value; separate fields are combined). Sorting: `sort=brand|product|format|name|sku|undertone|season|hueMunsell|colorFamily|valueClass|chromaClass|flag|hex|hue|lightness|lchL|lchC|lchH|labA|labB|createdAt`, `direction=asc|desc`. Report filters: `status=pending|resolved|closed|rejected`. Request filters: `status` and `productFormatItemId`. Enum values are lowercase.
+Shade filters: `search` (shade/SKU/product/brand), `brandId`, `productFormatItemId`, and exact-match lists `brandNames`, `productNames`, `formatNames`, `undertones`, `seasons`, `hueMunsells`, `colorFamilies`, `valueClasses`, `chromaClasses` (comma-separated; a shade matches any value of a list and every list given). Sorting: `sort=brand|product|format|name|sku|undertone|season|hueMunsell|colorFamily|valueClass|chromaClass|hue|lightness|lchL|lchC|lchH|labA|labB|createdAt`, `direction=asc|desc`. Report filters: `status=pending|resolved|closed|rejected`. Request filters: `status` and `productFormatItemId`. Enum values are lowercase.
 
 ## Data input
 

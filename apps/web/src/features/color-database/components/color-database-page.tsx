@@ -12,7 +12,7 @@ import { useLoadMoreOnScroll } from "../hooks/use-load-more-on-scroll";
 import { CrossFormatDialog } from "./cross-format-dialog";
 import { FormatSidebar } from "./format-sidebar";
 import { ShadeTable } from "./shade-table";
-import type { ShadeFilters, ShadeFilterKey } from "./shade-filter-types";
+import { noShadeFilters, type ShadeFilterKey, type ShadeFilters } from "./shade-filter-types";
 
 const PAGE_SIZE = 50;
 
@@ -22,17 +22,7 @@ export function ColorDatabasePage() {
   const filterOptions = useShadeFilterOptions();
   const [itemIds, setItemIds] = useState<number[]>([]);
   const [search, setSearch] = useState("");
-  const [filters, setFilters] = useState<ShadeFilters>({
-    brandName: [],
-    productName: [],
-    formatName: [],
-    undertones: [],
-    seasons: [],
-    hueMunsells: [],
-    colorFamilies: [],
-    valueClasses: [],
-    chromaClasses: [],
-  });
+  const [filters, setFilters] = useState<ShadeFilters>(noShadeFilters);
   const [sort, setSort] = useState<ShadeSort>("name");
   const [direction, setDirection] = useState<"asc" | "desc">("asc");
   const [selected, setSelected] = useState<Map<string, Shade>>(new Map());
@@ -210,19 +200,7 @@ export function ColorDatabasePage() {
               sort={sort}
               direction={direction}
               filters={filters}
-              filterOptions={
-                filterOptions.data ?? {
-                  brandName: [],
-                  productName: [],
-                  formatName: [],
-                  undertones: [],
-                  seasons: [],
-                  hueMunsells: [],
-                  colorFamilies: [],
-                  valueClasses: [],
-                  chromaClasses: [],
-                }
-              }
+              filterOptions={filterOptions.data ?? noShadeFilters}
               onSort={sortBy}
               onFilterToggle={toggleFilter}
               onToggle={toggleShade}

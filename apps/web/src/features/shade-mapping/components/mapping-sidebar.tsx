@@ -102,8 +102,8 @@ function SkuList({ productFormatItemId, selected, onSelectedChange, activeId, on
     search: search || undefined,
     brandId: pick(filters.brandId),
     productId: pick(filters.productId),
-    season: pick(filters.season) as ShadeParams["season"],
-    hueMunsell: pick(filters.hueMunsell),
+    seasons: pick(filters.season),
+    hueMunsells: pick(filters.hueMunsell),
     pageSize: LIST_LIMIT,
   };
   const shades = useShades(params, ready);

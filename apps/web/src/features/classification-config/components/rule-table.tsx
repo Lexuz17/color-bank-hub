@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
-import { TableColumnHeader } from "@/components/ui/table-column-header";
+import { TableColumnHeader } from "@/components/shared/table-column-header";
 
 type Rule = ClassRule & Partial<Pick<SubRule, "family">>;
 

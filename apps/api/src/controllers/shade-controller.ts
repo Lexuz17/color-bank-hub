@@ -3,6 +3,9 @@
 //
 // Method Path               Handler      Permission     Input (contracts)   DB
 // GET    /api/shades        listShades   (auth)         shade.shadeQuery    read  shades + products + brands + product_format_items
+//        List filters are exact matches on comma lists (brandNames, seasons, hueMunsells, ...).
+// GET    /api/shades/filter-options  listShadeFilterOptions (auth)  -       read  distinct values per list filter
+// shortcut: filter options are global, not narrowed to the selected format; scope them if the lists get long.
 // GET    /api/shades/:id    findShade    (auth)         uuid                read  same + shade_benchmarks (both directions)
 // PATCH  /api/shades/:id    updateShade  catalog:write  shade.shadePatch    write shades, shade_benchmarks
 //        Used by Data Input > Manage Database (edit row). Body may include benchmarkShadeIds: uuid[] = the full list;
@@ -10,7 +13,6 @@
 //
 // To add:
 // - Classify on edit: PATCH recomputes colorMetrics() only; labels are not recomputed when the HEX changes.
-// - shadeQuery filters for Shade Mapping / Color Database: hueMunsell, valueClass, chromaClass, benchmarked (row exists in shade_benchmarks).
 // - List rows: "Benchmark for" / "Benchmarked to" names for the Color Database columns.
 // - GET /api/shades/:id/similar (similar shades carousel). Formula still open in the brief; do not build yet.
 // Benchmark rules (benchmarkShadeIds): this shade is own and each benchmark external -> BUSINESS_RULE BENCHMARK_DIRECTION;

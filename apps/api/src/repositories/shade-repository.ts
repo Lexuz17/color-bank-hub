@@ -16,27 +16,22 @@ const view = {
   formatItem: getTableColumns(productFormatItems),
 };
 export async function listShades(query: ShadeQuery) {
-  const textFilter = (column: AnyPgColumn, values?: string[]) =>
-    values?.length ? or(...values.map((value) => ilike(column, `%${value.replace(/[\\%_]/g, "\\$&")}%`))) : undefined;
+  const anyOf = (column: AnyPgColumn, values?: string[]) => (values?.length ? inArray(column, values) : undefined);
   const filters: (SQL | undefined)[] = [
     query.brandId ? eq(brands.id, query.brandId) : undefined,
     query.productId ? eq(products.id, query.productId) : undefined,
     query.productFormatId ? eq(productFormatItems.productFormatId, query.productFormatId) : undefined,
     query.productFormatItemId ? eq(products.productFormatItemId, query.productFormatItemId) : undefined,
     query.productFormatItemIds ? inArray(products.productFormatItemId, query.productFormatItemIds) : undefined,
-    query.season ? eq(shades.season, query.season) : undefined,
-    query.undertone ? eq(shades.undertone, query.undertone) : undefined,
-    query.colorFamily ? eq(shades.colorFamily, query.colorFamily) : undefined,
-    query.hueMunsell ? eq(shades.hueMunsell, query.hueMunsell) : undefined,
-    textFilter(brands.name, query.brandName),
-    textFilter(products.name, query.productName),
-    textFilter(productFormatItems.name, query.formatName),
-    query.undertones?.length ? inArray(shades.undertone, query.undertones) : undefined,
-    query.seasons?.length ? inArray(shades.season, query.seasons) : undefined,
-    textFilter(shades.hueMunsell, query.hueMunsells),
-    textFilter(shades.colorFamily, query.colorFamilies),
-    textFilter(shades.valueClass, query.valueClasses),
-    textFilter(shades.chromaClass, query.chromaClasses),
+    anyOf(brands.name, query.brandNames),
+    anyOf(products.name, query.productNames),
+    anyOf(productFormatItems.name, query.formatNames),
+    anyOf(shades.undertone, query.undertones),
+    anyOf(shades.season, query.seasons),
+    anyOf(shades.hueMunsell, query.hueMunsells),
+    anyOf(shades.colorFamily, query.colorFamilies),
+    anyOf(shades.valueClass, query.valueClasses),
+    anyOf(shades.chromaClass, query.chromaClasses),
   ];
   if (query.search) {
     const pattern = `%${query.search.replace(/[\\%_]/g, "\\$&")}%`;
@@ -55,8 +50,6 @@ export async function listShades(query: ShadeQuery) {
     colorFamily: shades.colorFamily,
     valueClass: shades.valueClass,
     chromaClass: shades.chromaClass,
-    flag: sql<boolean>`exists (select 1 from ${shadeBenchmarks} where ${shadeBenchmarks.shadeId} = ${shades.id} or ${shadeBenchmarks.benchmarkShadeId} = ${shades.id})`,
-    hex: shades.hex,
     createdAt: shades.createdAt,
     hue: shades.hslH,
     lightness: shades.hslL,
@@ -166,9 +159,9 @@ export async function listShadeFilterOptions() {
   ]);
   const nonNull = <T>(rows: { value: T | null }[]) => rows.map(({ value }) => value).filter((value): value is T => value !== null);
   return {
-    brandName: nonNull(brandsResult),
-    productName: nonNull(productsResult),
-    formatName: nonNull(formatsResult),
+    brandNames: nonNull(brandsResult),
+    productNames: nonNull(productsResult),
+    formatNames: nonNull(formatsResult),
     undertones: nonNull(undertonesResult),
     seasons: nonNull(seasonsResult),
     hueMunsells: nonNull(hueMunsellsResult),

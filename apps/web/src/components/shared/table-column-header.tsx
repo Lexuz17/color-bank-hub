@@ -54,7 +54,7 @@ export function TableColumnHeader({
               <PopoverHeader>
                 <PopoverTitle>Filter {filter.label}</PopoverTitle>
               </PopoverHeader>
-              <div className="max-h-64 space-y-1 overflow-y-auto" role="group" aria-label={`${filter.label} options`}>
+              <fieldset className="max-h-64 space-y-1 overflow-y-auto" aria-label={`${filter.label} options`}>
                 {filter.options.length ? (
                   filter.options.map((option) => (
                     <label key={option} className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-xs hover:bg-muted">
@@ -69,7 +69,7 @@ export function TableColumnHeader({
                 ) : (
                   <p className="px-2 py-1.5 text-xs text-muted-foreground">No options available.</p>
                 )}
-              </div>
+              </fieldset>
             </PopoverContent>
           </Popover>
         )}

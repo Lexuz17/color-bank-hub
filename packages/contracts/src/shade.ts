@@ -47,8 +47,6 @@ export const shadeSort = z.enum([
   "colorFamily",
   "valueClass",
   "chromaClass",
-  "flag",
-  "hex",
   "hue",
   "lightness",
   "lchL",
@@ -67,13 +65,9 @@ export const shadeQuery = pagination.extend({
   productFormatId: z.coerce.number().int().positive().optional(),
   productFormatItemId: z.coerce.number().int().positive().optional(),
   productFormatItemIds: z.preprocess(splitList, z.array(z.coerce.number().int().positive()).max(100)).optional(),
-  undertone: undertone.optional(),
-  season: season.optional(),
-  colorFamily: name.optional(),
-  hueMunsell: name.optional(),
-  brandName: z.preprocess(splitList, z.array(name).max(20)).optional(),
-  productName: z.preprocess(splitList, z.array(name).max(20)).optional(),
-  formatName: z.preprocess(splitList, z.array(name).max(20)).optional(),
+  brandNames: z.preprocess(splitList, z.array(name).max(20)).optional(),
+  productNames: z.preprocess(splitList, z.array(name).max(20)).optional(),
+  formatNames: z.preprocess(splitList, z.array(name).max(20)).optional(),
   undertones: z.preprocess(splitList, z.array(undertone).max(3)).optional(),
   seasons: z.preprocess(splitList, z.array(season).max(5)).optional(),
   hueMunsells: z.preprocess(splitList, z.array(name).max(20)).optional(),
@@ -89,9 +83,9 @@ export type ShadeQuery = z.infer<typeof shadeQuery>;
 export type ShadeParams = z.input<typeof shadeQuery>;
 
 export interface ShadeFilterOptions {
-  brandName: string[];
-  productName: string[];
-  formatName: string[];
+  brandNames: string[];
+  productNames: string[];
+  formatNames: string[];
   undertones: Undertone[];
   seasons: Season[];
   hueMunsells: string[];

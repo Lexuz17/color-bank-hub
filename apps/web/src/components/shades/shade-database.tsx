@@ -6,7 +6,7 @@ import type { Season } from "@color-bank-hub/contracts/common";
 import type { Shade, ShadeSort } from "@color-bank-hub/contracts/shade";
 import { SearchInput, ShadeSwatch, StatusBadge, LoadingState } from "@/components/shared/workspace-components";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
-import { TableColumnHeader } from "@/components/ui/table-column-header";
+import { TableColumnHeader } from "@/components/shared/table-column-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";

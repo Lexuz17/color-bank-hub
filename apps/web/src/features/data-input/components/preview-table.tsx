@@ -2,7 +2,7 @@ import type { DataInputIssue, DataInputPreviewRow } from "@color-bank-hub/contra
 import { ShadeSwatch, StatusBadge } from "@/components/shared/workspace-components";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
-import { TableColumnHeader } from "@/components/ui/table-column-header";
+import { TableColumnHeader } from "@/components/shared/table-column-header";
 import type { TemplateRow } from "../utils/read-template";
 
 interface Props {

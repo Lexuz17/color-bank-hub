@@ -473,9 +473,9 @@ export async function setupApiMocks(page: Page, { authenticated = true }: { auth
         contentType: "application/json",
         body: JSON.stringify({
           data: {
-            brandName: unique(mockShades.map((shade) => shade.brand.name)),
-            productName: unique(mockShades.map((shade) => shade.product.name)),
-            formatName: unique(mockShades.map((shade) => shade.formatItem?.name)),
+            brandNames: unique(mockShades.map((shade) => shade.brand.name)),
+            productNames: unique(mockShades.map((shade) => shade.product.name)),
+            formatNames: unique(mockShades.map((shade) => shade.formatItem?.name)),
             undertones: unique(mockShades.map((shade) => shade.undertone)),
             seasons: unique(mockShades.map((shade) => shade.season)),
             hueMunsells: unique(mockShades.map((shade) => shade.hueMunsell)),
@@ -523,7 +523,7 @@ export async function setupApiMocks(page: Page, { authenticated = true }: { auth
             .map((value) => value.trim().toLowerCase())
             .filter(Boolean) ?? [];
         const includesTerm = (value: string | null | undefined, values: string[]) =>
-          values.length === 0 || values.some((term) => value?.toLowerCase().includes(term));
+          values.length === 0 || values.includes(value?.toLowerCase() ?? "");
         let items = [...mockShades];
         if (search) {
           items = items.filter((s) => [s.name, s.sku, s.hex, s.product.name, s.brand.name].some((value) => value?.toLowerCase().includes(search)));
@@ -537,9 +537,9 @@ export async function setupApiMocks(page: Page, { authenticated = true }: { auth
         if (itemIds?.length) items = items.filter((s) => itemIds.includes(s.formatItem?.id ?? 0));
         items = items.filter(
           (s) =>
-            includesTerm(s.brand.name, terms("brandName")) &&
-            includesTerm(s.product.name, terms("productName")) &&
-            includesTerm(s.formatItem?.name, terms("formatName")) &&
+            includesTerm(s.brand.name, terms("brandNames")) &&
+            includesTerm(s.product.name, terms("productNames")) &&
+            includesTerm(s.formatItem?.name, terms("formatNames")) &&
             includesTerm(s.undertone, terms("undertones")) &&
             includesTerm(s.season, terms("seasons")) &&
             includesTerm(s.hueMunsell, terms("hueMunsells")) &&
