@@ -1,0 +1,1 @@
+ALTER TABLE "product_formats" DROP COLUMN "allow_cross_base_benchmark";

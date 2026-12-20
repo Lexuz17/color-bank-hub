@@ -1,4 +1,4 @@
-import { benchmarkSelectionDecision } from "@color-bank-hub/contracts/catalog";
+import { mappableSubCategoryPairs } from "@color-bank-hub/contracts/catalog";
 import type { Shade, ShadeSort } from "@color-bank-hub/contracts/shade";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -62,15 +62,10 @@ export function ColorDatabasePage() {
   const onlyItem = pickedItems.length === 1 ? pickedItems[0] : undefined;
   const onlyFormat =
     pickedItems.length > 0 && pickedItems.every((item) => item.format.id === pickedItems[0]?.format.id) ? pickedItems[0]?.format : undefined;
-  const compatibleCrossFormats =
-    onlyItem && onlyFormat?.allowCrossBaseBenchmark
-      ? onlyFormat.items
-          .filter((item) => item.id !== onlyItem.id && onlyItem.baseType !== null && item.baseType !== null && item.baseType !== onlyItem.baseType)
-          .map((item) => item.name)
-      : [];
+  const partnerCode = onlyItem && mappableSubCategoryPairs.find((pair) => pair.includes(onlyItem.code))?.find((code) => code !== onlyItem.code);
+  const partnerName = partnerCode && (formats.data?.flatMap((format) => format.items).find((item) => item.code === partnerCode)?.name ?? partnerCode);
 
   const selectedShades = [...selected.values()];
-  const crossBaseBenchmarkParentIds = new Set(formats.data?.filter((format) => format.allowCrossBaseBenchmark).map((format) => format.id) ?? []);
   const selectedFormats = new Map<number, { name: string; count: number }>();
   for (const shade of selectedShades) {
     const current = selectedFormats.get(shade.formatItem.id);
@@ -122,12 +117,9 @@ export function ColorDatabasePage() {
   }
 
   function mapSelected() {
-    const decision = benchmarkSelectionDecision(
-      selectedShades.map((shade) => shade.formatItem),
-      crossBaseBenchmarkParentIds,
-    );
-    if (decision === "same-format") openShadeMapping();
-    else setBenchmarkDialog(decision);
+    const codes = [...new Set(selectedShades.map((shade) => shade.formatItem.code))];
+    if (codes.length <= 1) openShadeMapping();
+    else setBenchmarkDialog(mappableSubCategoryPairs.some((pair) => codes.every((code) => pair.includes(code))) ? "warning" : "blocked");
   }
 
   return (
@@ -185,8 +177,7 @@ export function ColorDatabasePage() {
           </div>
           {onlyItem && (
             <p className="text-[11px] text-muted-foreground">
-              {onlyItem.name} maps by itself
-              {compatibleCrossFormats.length > 0 && `, or with ${compatibleCrossFormats.join(", ")} after a base-type warning`}
+              {partnerName ? `Maps with ${partnerName} after a cross-format warning` : `${onlyItem.name} maps by itself`}
             </p>
           )}
         </div>

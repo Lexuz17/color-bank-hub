@@ -143,8 +143,7 @@ const lchConfig: ClassificationConfig = {
 };
 
 /** Category -> sub-categories [name, code, base type]. Codes from docs/brief/color-bank.md. */
-type FormatSeed = [name: string, config: ClassificationConfig, items: [string, string, string][], allowCrossBaseBenchmark?: boolean];
-const formats: FormatSeed[] = [
+const formats: [string, ClassificationConfig, [string, string, string][]][] = [
   [
     "Lip Cream",
     lipConfig,
@@ -181,7 +180,6 @@ const formats: FormatSeed[] = [
       ["Powder Blush", "BP", "Powder"],
       ["Liquid Blush", "BL", "Emulsion"],
     ],
-    true,
   ],
   [
     "Eyeshadow",
@@ -361,11 +359,8 @@ function colorants(hex: string) {
 
 export async function seedCatalog(db: Database) {
   // Categories, sub-categories and one active config per category.
-  for (const [sortOrder, [name, config, items, allowCrossBaseBenchmark = false]] of formats.entries()) {
-    await db
-      .insert(productFormats)
-      .values({ name, sortOrder, allowCrossBaseBenchmark })
-      .onConflictDoUpdate({ target: productFormats.name, set: { sortOrder, allowCrossBaseBenchmark } });
+  for (const [sortOrder, [name, config, items]] of formats.entries()) {
+    await db.insert(productFormats).values({ name, sortOrder }).onConflictDoNothing();
     const [format] = await db.select().from(productFormats).where(eq(productFormats.name, name));
     await db
       .insert(productFormatItems)

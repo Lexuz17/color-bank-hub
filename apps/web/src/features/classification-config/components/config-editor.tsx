@@ -14,7 +14,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatDateTime } from "@/lib/date";
 import { useActivateConfigVersion, useCreateConfigVersion } from "../hooks/config-version-mutations";
@@ -65,21 +64,10 @@ interface Props {
   /** Sub-categories of the category, for the preview. */
   items: { id: number; name: string }[];
   versions: ConfigVersion[];
-  allowCrossBaseBenchmark: boolean;
-  onCrossBaseBenchmarkChange: (enabled: boolean) => void;
-  isCrossBaseBenchmarkSaving: boolean;
 }
 
 /** Edits a copy of the active cut-offs. Saving adds a version; old versions are never changed. */
-export function ConfigEditor({
-  productFormatId,
-  formatName,
-  items,
-  versions,
-  allowCrossBaseBenchmark,
-  onCrossBaseBenchmarkChange,
-  isCrossBaseBenchmarkSaving,
-}: Props) {
+export function ConfigEditor({ productFormatId, formatName, items, versions }: Props) {
   const active = versions.find((version) => version.isActive) ?? versions[0];
   // The active rules as the form shows them. Sub rules are read in the color family's model.
   const saved: ClassificationConfig | undefined = active && {
@@ -197,18 +185,6 @@ export function ConfigEditor({
             Saving applies the rules of all three tabs to <span className="font-medium text-foreground">{formatName}</span> only, and re-classifies
             its shades. Other product formats keep their own rules.
           </p>
-          <section className="flex items-center justify-between gap-4 border-t py-3">
-            <div className="space-y-1">
-              <h3 className="text-xs font-medium">Allow cross-base mapping</h3>
-              <p className="text-[11px] text-muted-foreground">Different sub-categories in {formatName} can generate together after a warning.</p>
-            </div>
-            <Switch
-              aria-label={`Allow cross-base mapping for ${formatName}`}
-              checked={allowCrossBaseBenchmark}
-              disabled={isCrossBaseBenchmarkSaving}
-              onCheckedChange={onCrossBaseBenchmarkChange}
-            />
-          </section>
           <div className="flex flex-wrap items-center gap-2">
             <Button onClick={review} disabled={!dirty}>
               Save rules for {formatName}

@@ -17,7 +17,6 @@ export const mockFormats = [
   {
     id: 1,
     name: "Lips",
-    allowCrossBaseBenchmark: false,
     count: 5,
     items: [
       {
@@ -41,7 +40,6 @@ export const mockFormats = [
   {
     id: 2,
     name: "Face",
-    allowCrossBaseBenchmark: false,
     count: 5,
     items: [
       {
@@ -65,7 +63,6 @@ export const mockFormats = [
   {
     id: 3,
     name: "Blush",
-    allowCrossBaseBenchmark: true,
     count: 2,
     items: [
       { id: 4, productFormatId: 3, name: "Powder Blush", code: "BP", baseType: "Powder", count: 1 },
