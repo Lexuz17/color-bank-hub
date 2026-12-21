@@ -27,12 +27,12 @@ const tabs: { view: MapView; label: string }[] = [
 ];
 
 const groups = [
-  { tab: "season", key: "season", title: "Season", hint: "The seasons are fixed. Change their cut-offs and their order." },
+  { tab: "season", key: "season", title: "Season", hint: "The seasons are fixed. Change their cut-offs and their order, or turn Neutral off." },
   {
     tab: "season",
     key: "undertone",
     title: "Undertone",
-    hint: "Not drawn on the map. The undertones are fixed. Change their cut-offs and their order.",
+    hint: "Not drawn on the map. The undertones are fixed. Change their cut-offs and their order, or turn Neutral off.",
   },
   {
     tab: "color_family",

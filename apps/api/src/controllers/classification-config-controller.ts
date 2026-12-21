@@ -15,6 +15,7 @@
 // Per-mapping custom cut-offs live in mappings.classificationConfig, never in this table.
 // Rules (service): never edit an old version; category exists -> NOT_FOUND; undertone and season labels must be enum values;
 // the last color family rule matches everything; every sub rule names an existing family.
+// A rule with off: true (the UI offers it on season and undertone Neutral) is skipped when classifying and on the map.
 // Open: preview of how many shades change label before saving.
 
 import { activeConfigQuery, configInput, configListQuery } from "@color-bank-hub/contracts/color-classification";

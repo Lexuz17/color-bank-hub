@@ -101,7 +101,9 @@ const inside = (value: number, pieces: [number, number][]) => pieces.some(([from
  * they read as one area. shortcut: a rule's saturation range cannot be drawn in 2D and is ignored.
  */
 export function regionsOf(group: RuleGroup, x: Domain, y: Domain): Region[] {
-  const rules = group.rules.map((rule) => ({ label: rule.label, x: coverOf(rule.hue, x), y: coverOf(rule.lightness, y) }));
+  const rules = group.rules
+    .filter((rule) => !rule.off)
+    .map((rule) => ({ label: rule.label, x: coverOf(rule.hue, x), y: coverOf(rule.lightness, y) }));
   const edges = (pick: "x" | "y") => [...new Set([0, 1, ...rules.flatMap((rule) => rule[pick].flat())])].sort((a, b) => a - b);
   const xs = edges("x");
   const ys = edges("y");

@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
 import { TableColumnHeader } from "@/components/shared/table-column-header";
 
@@ -17,7 +18,7 @@ interface Props {
   onChange: (rules: Rule[]) => void;
   /** Sub rules only: the families a rule can belong to. Adds the Family column. */
   families?: string[];
-  /** Season and undertone: the labels are a fixed list, so rules cannot be added, removed or renamed. Only cut-offs and order change. */
+  /** Season and undertone: the labels are a fixed list, so rules cannot be added, removed or renamed. Only cut-offs and order change, and Neutral can be turned off. */
   fixed?: boolean;
 }
 
@@ -86,7 +87,7 @@ export function RuleTable({ title, model, rules, onChange, families, fixed }: Pr
       <TableBody>
         {rules.map((rule, index) => (
           // Rules have no id and can repeat a label, so the position is their key.
-          <TableRow key={index}>
+          <TableRow key={index} className={rule.off ? "text-muted-foreground [&_input]:opacity-50" : undefined}>
             <TableCell className="text-muted-foreground">{index + 1}</TableCell>
             {families && (
               <TableCell>
@@ -106,7 +107,19 @@ export function RuleTable({ title, model, rules, onChange, families, fixed }: Pr
             )}
             <TableCell>
               {fixed ? (
-                <span className="font-medium capitalize">{rule.label}</span>
+                <div className="flex items-center gap-2">
+                  {/* Neutral is the only optional label: turned off, its shades fall to the next rule and the map drops its area. */}
+                  {rule.label === "neutral" && (
+                    <Switch
+                      size="sm"
+                      aria-label={`${title} neutral active`}
+                      checked={!rule.off}
+                      onCheckedChange={(on) => update(index, { off: on ? undefined : true })}
+                    />
+                  )}
+                  <span className="font-medium capitalize">{rule.label}</span>
+                  {rule.off && <span className="text-[10px]">(off)</span>}
+                </div>
               ) : (
                 <Input
                   aria-label={`${title} rule ${index + 1} label`}

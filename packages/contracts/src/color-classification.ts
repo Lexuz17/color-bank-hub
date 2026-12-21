@@ -17,6 +17,7 @@ const classRule = z
     hue: range(360).optional(),
     lightness: range(100).optional(),
     saturation: range(200).optional(),
+    off: z.boolean().optional(),
   })
   .strict();
 const ruleGroup = z.object({ model: z.enum(["hsl", "lch"]), rules: z.array(classRule).min(1).max(50) }).strict();
@@ -69,6 +70,8 @@ export interface ClassRule {
   lightness?: Range;
   /** HSL saturation or LCh chroma, depending on the group's model. */
   saturation?: Range;
+  /** Turned off (season or undertone Neutral): skipped, so its shades fall to the next rule. Its cut-offs stay for turning it back on. */
+  off?: boolean;
 }
 
 /** Splits one color family into sub-columns (Peach: More Orange / More Pink). Read in the colorFamily model. */
@@ -116,6 +119,7 @@ function inRange(value: number, { min, max }: Range) {
 export function matchRule(rules: ClassRule[], color: { hue: number; lightness: number; saturation: number }) {
   const rule = rules.find(
     (r) =>
+      !r.off &&
       (!r.hue || inRange(color.hue, r.hue)) &&
       (!r.lightness || inRange(color.lightness, r.lightness)) &&
       (!r.saturation || inRange(color.saturation, r.saturation)),
