@@ -13,7 +13,7 @@
 // - A brand or product that does not exist yet (matched by name, ignoring case) is created; origin own|external sets isOwn.
 // - The sub-category code picks the category; its active classification config labels the shade.
 // - Errors: UNKNOWN_SUB_CATEGORY, BRAND_ORIGIN_MISMATCH, PRODUCT_FORMAT_MISMATCH, DUPLICATE_SHADE, DUPLICATE_SKU,
-//   COMPOSITION_OVER_100, BENCHMARK_NOT_FOUND. Warning only: BENCHMARK_FORMAT_NOT_ALLOWED.
+//   COMPOSITION_OVER_100, DUPLICATE_COLORANT, BENCHMARK_NOT_FOUND. Warning only: BENCHMARK_FORMAT_NOT_ALLOWED.
 
 import { commitDataInputRequest, previewDataInputRequest } from "@color-bank-hub/contracts/data-input";
 import type { Context } from "hono";

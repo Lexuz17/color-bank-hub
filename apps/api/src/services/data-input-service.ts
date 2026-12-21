@@ -33,6 +33,15 @@ function checkComposition(row: DataInputRow) {
   return [issue("composition", "COMPOSITION_OVER_100", `Composition adds up to ${total}%, the maximum is 100%`)];
 }
 
+function checkDuplicateColorant(row: DataInputRow) {
+  const seen = new Set<string>();
+  for (const entry of row.composition ?? []) {
+    if (seen.has(key(entry.name))) return [issue("composition", "DUPLICATE_COLORANT", `${entry.name} is listed more than once`)];
+    seen.add(key(entry.name));
+  }
+  return [];
+}
+
 /** The benchmark may be in the database or in this file; it must be external. A sub-category clash is only a warning. */
 function checkBenchmark(row: DataInputRow, fileShades: Map<string, FileShade>, dbBenchmarkByKey: Map<string, { isOwn: boolean; code: string }>) {
   if (!row.benchmark) return { errors: [], warnings: [] };
@@ -138,7 +147,7 @@ async function analyze(rawRows: unknown[]) {
       if (firstSkuRow === undefined) fileSkus.set(data.sku, row);
     }
 
-    errors.push(...checkComposition(data));
+    errors.push(...checkComposition(data), ...checkDuplicateColorant(data));
     const benchmark = checkBenchmark(data, fileShades, dbBenchmarkByKey);
     errors.push(...benchmark.errors);
 
