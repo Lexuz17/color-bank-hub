@@ -8,6 +8,7 @@ import {
   wholeScale,
 } from "@color-bank-hub/contracts/color-classification";
 import { useState } from "react";
+import { Import } from "lucide-react";
 import { toast } from "sonner";
 import type { MapView } from "@/components/shared/shade-map";
 import { Badge } from "@/components/ui/badge";
@@ -18,6 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { formatDateTime } from "@/lib/date";
 import { useActivateConfigVersion, useCreateConfigVersion } from "../hooks/config-version-mutations";
 import { ConfigPreview } from "./config-preview";
+import { ImportRulesDialog } from "./import-rules-dialog";
 import { RuleTable } from "./rule-table";
 
 const tabs: { view: MapView; label: string }[] = [
@@ -57,6 +59,19 @@ function explicit(group: RuleGroup): RuleGroup {
   return { ...group, rules: group.rules.map((rule) => ({ ...wholeScale(group.model), ...rule })) };
 }
 
+/** Stored rules as the form shows them. Sub rules are read in the color family's model. */
+function formOf(config: ClassificationConfig): ClassificationConfig {
+  return {
+    season: explicit(config.season),
+    undertone: explicit(config.undertone),
+    colorFamily: explicit(config.colorFamily),
+    colorSub: (config.colorSub ?? []).map((rule) => ({ ...wholeScale(config.colorFamily.model), ...rule })),
+    valueClass: explicit(config.valueClass),
+    chromaClass: explicit(config.chromaClass),
+    hueMunsell: explicit(config.hueMunsell),
+  };
+}
+
 interface Props {
   productFormatId: number;
   /** Name of the product format, to say what Save applies to. */
@@ -64,26 +79,20 @@ interface Props {
   /** Sub-categories of the category, for the preview. */
   items: { id: number; name: string }[];
   versions: ConfigVersion[];
+  /** Every other product format, for "Import rules". */
+  otherFormats: { id: number; name: string }[];
 }
 
 /** Edits a copy of the active cut-offs. Saving adds a version; old versions are never changed. */
-export function ConfigEditor({ productFormatId, formatName, items, versions }: Props) {
+export function ConfigEditor({ productFormatId, formatName, items, versions, otherFormats }: Props) {
   const active = versions.find((version) => version.isActive) ?? versions[0];
-  // The active rules as the form shows them. Sub rules are read in the color family's model.
-  const saved: ClassificationConfig | undefined = active && {
-    season: explicit(active.config.season),
-    undertone: explicit(active.config.undertone),
-    colorFamily: explicit(active.config.colorFamily),
-    colorSub: (active.config.colorSub ?? []).map((rule) => ({ ...wholeScale(active.config.colorFamily.model), ...rule })),
-    valueClass: explicit(active.config.valueClass),
-    chromaClass: explicit(active.config.chromaClass),
-    hueMunsell: explicit(active.config.hueMunsell),
-  };
+  const saved = active && formOf(active.config);
   const [draft, setDraft] = useState(saved);
   const [view, setView] = useState<MapView>("season");
   const [note, setNote] = useState("");
   // The checked rules waiting for the user's confirmation; null while the dialog is closed.
   const [pending, setPending] = useState<ClassificationConfig | null>(null);
+  const [importing, setImporting] = useState(false);
   const create = useCreateConfigVersion();
   const activate = useActivateConfigVersion();
   // Rule objects are rebuilt on every edit with the same key order, so comparing their JSON is enough.
@@ -95,6 +104,14 @@ export function ConfigEditor({ productFormatId, formatName, items, versions }: P
     const parsed = classificationConfig.safeParse(draft);
     if (!parsed.success) return toast.error(`${parsed.error.issues[0].path.join(" › ")}: ${parsed.error.issues[0].message}`);
     setPending(parsed.data);
+  }
+
+  function importFrom(config: ClassificationConfig, keys: (keyof ClassificationConfig)[], sourceName: string) {
+    if (!draft) return;
+    const imported = formOf(config);
+    setDraft({ ...draft, ...Object.fromEntries(keys.map((key) => [key, imported[key]])) });
+    setImporting(false);
+    toast.success(`Rules imported from ${sourceName}. Check the preview, then save.`);
   }
 
   function save() {
@@ -128,7 +145,12 @@ export function ConfigEditor({ productFormatId, formatName, items, versions }: P
           ))}
         </div>
         <p className="text-[11px] text-muted-foreground">Each tab shows one map and the rules it is drawn from.</p>
+        <Button variant="outline" size="sm" className="ml-auto" disabled={!otherFormats.length} onClick={() => setImporting(true)}>
+          <Import />
+          Import rules
+        </Button>
       </div>
+      {importing && <ImportRulesDialog formats={otherFormats} onClose={() => setImporting(false)} onImport={importFrom} />}
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,700px)]">
         <div className="xl:sticky xl:top-4 xl:self-start">

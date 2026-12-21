@@ -50,6 +50,7 @@ export function ClassificationConfigPage() {
             formatName={format.name}
             items={format.items}
             versions={versions.data}
+            otherFormats={formats.data?.filter((entry) => entry.id !== formatId) ?? []}
           />
         )}
       </div>
