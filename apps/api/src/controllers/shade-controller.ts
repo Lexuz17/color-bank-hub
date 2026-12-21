@@ -4,6 +4,7 @@
 // Method Path               Handler      Permission     Input (contracts)   DB
 // GET    /api/shades        listShades   (auth)         shade.shadeQuery    read  shades + products + brands + product_format_items
 //        List filters are exact matches on comma lists (brandNames, seasons, hueMunsells, ...).
+//        Rows group by sub-category (sidebar order) before the chosen sort, except sort=format.
 // GET    /api/shades/filter-options  listShadeFilterOptions (auth)  -       read  distinct values per list filter
 // shortcut: filter options are global, not narrowed to the selected format; scope them if the lists get long.
 // GET    /api/shades/:id    findShade    (auth)         uuid                read  same + shade_benchmarks (both directions)

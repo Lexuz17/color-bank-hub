@@ -68,7 +68,7 @@ export async function listShades(query: ShadeQuery) {
       .innerJoin(brands, eq(brands.id, products.brandId))
       .innerJoin(productFormatItems, eq(productFormatItems.id, products.productFormatItemId))
       .where(where)
-      .orderBy(order(sortColumn), asc(shades.id))
+      .orderBy(...(query.sort === "format" ? [] : [asc(productFormatItems.sortOrder)]), order(sortColumn), asc(shades.id))
       .limit(query.pageSize)
       .offset((query.page - 1) * query.pageSize),
     db

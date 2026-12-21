@@ -28,7 +28,7 @@ const toggle = <T,>(list: T[], value: T) => (list.includes(value) ? list.filter(
 function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
     <section className="border-b pb-1">
-      <div className="flex items-center justify-between border-b bg-muted/60 pr-3">
+      <div className="flex items-center justify-between border-b bg-muted/60 pr-1">
         <h2 className="px-4 py-2 text-[10px] font-medium tracking-wide text-muted-foreground">{title}</h2>
         {action}
       </div>

@@ -37,6 +37,10 @@ function gapBetween(from: Shade, to: Shade) {
   return `ΔH ${Math.min(turn, 360 - turn).toFixed(1)}° · ΔL ${Math.abs(from.lchL - to.lchL).toFixed(1)}`;
 }
 
+function otherItemId(shades: Shade[], itemId: number) {
+  return shades.find((shade) => shade.formatItem.id !== itemId)?.formatItem.id ?? null;
+}
+
 // Shades picked in Color Database "Map selected". Read once, then removed so a reload starts empty.
 function takePreselectedShades(): Shade[] {
   try {
@@ -53,6 +57,7 @@ export function ShadeMappingPage() {
   const formats = useProductFormats();
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [itemId, setItemId] = useState<number | null>(null);
+  const [pairItemId, setPairItemId] = useState<number | null>(null);
   const [selectedShades, setSelectedShades] = useState(new Map<string, Shade>());
   const [generated, setGenerated] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -105,6 +110,7 @@ export function ShadeMappingPage() {
       if (!mapping) return; // still loading
       setMappingId(mapping.id);
       setItemId(mapping.productFormatItemId);
+      setPairItemId(otherItemId(mapping.shades, mapping.productFormatItemId));
       setSelectedShades(new Map(mapping.shades.map((shade) => [shade.id, shade])));
       setMapName(mapping.name);
       setNotes(mapping.notes ?? "");
@@ -136,7 +142,10 @@ export function ShadeMappingPage() {
         setGenerated(true);
       }
       const startItemId = routeSearch.itemId ?? preselected[0]?.formatItem.id;
-      if (startItemId) setItemId(startItemId);
+      if (startItemId) {
+        setItemId(startItemId);
+        setPairItemId(otherItemId(preselected, startItemId));
+      }
     }
 
     opened.current = true;
@@ -189,7 +198,9 @@ export function ShadeMappingPage() {
       if (!map) return;
       const shades = [...selectedShades.values()];
       const format = formats.data?.find((category) => category.id === categoryId);
-      const item = format?.items.find((formatItem) => formatItem.id === itemId);
+      const itemNames = format?.items
+        .filter((formatItem) => formatItem.id === itemId || formatItem.id === pairItemId)
+        .map((formatItem) => formatItem.name);
       const brandCount = new Set(shades.map((shade) => shade.brand.id)).size;
       const view = viewMode === "custom" ? `${axes[axisY].label} vs ${axes[axisX].label}` : viewLabels[viewMode];
       const userName = session.data?.user.name;
@@ -198,7 +209,7 @@ export function ShadeMappingPage() {
       link.href = mapImageWithFooter(map, {
         title: mapName || "Shade Map",
         details: [
-          [format?.name, item?.name].filter(Boolean).join(" › "),
+          [format?.name, itemNames?.join(" + ")].filter(Boolean).join(" › "),
           `${shades.length} ${shades.length === 1 ? "shade" : "shades"}`,
           `${brandCount} ${brandCount === 1 ? "brand" : "brands"}`,
           view,
@@ -239,6 +250,7 @@ export function ShadeMappingPage() {
               hueMunsell: activeShade.hueMunsell,
               valueClass: activeShade.valueClass,
               chromaClass: activeShade.chromaClass,
+              similarLoading: similarShades.isPending,
               similarShades: (similarShades.data ?? []).map((shade) => ({
                 id: shade.id,
                 brand: shade.brand.name,
@@ -279,11 +291,16 @@ export function ShadeMappingPage() {
             formats={formats.data}
             categoryId={categoryId}
             itemId={itemId}
+            pairItemId={pairItemId}
             onCategoryChange={(id) => {
               setCategoryId(id);
               setItemId(null);
+              setPairItemId(null);
             }}
-            onItemChange={setItemId}
+            onItemChange={(id, pairId) => {
+              setItemId(id);
+              setPairItemId(pairId);
+            }}
             selected={selectedShades}
             onSelectedChange={changeSelectedShades}
             generated={generated}

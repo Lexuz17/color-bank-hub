@@ -4,12 +4,13 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 
 interface Props {
   mode: "warning" | "blocked";
-  formats: { name: string; count: number }[];
+  formats: { name: string; note: string }[];
+  continueLabel: string;
   onBack: () => void;
   onContinue: () => void;
 }
 
-export function CrossFormatDialog({ mode, formats, onBack, onContinue }: Props) {
+export function CrossFormatDialog({ mode, formats, continueLabel, onBack, onContinue }: Props) {
   const canContinue = mode === "warning";
   return (
     <Dialog open onOpenChange={(open) => !open && onBack()}>
@@ -38,7 +39,7 @@ export function CrossFormatDialog({ mode, formats, onBack, onContinue }: Props) 
                 <div key={format.name} className="flex items-center gap-2 rounded-lg border bg-muted/50 px-3 py-1.5 font-medium">
                   <span className="size-1.5 rounded-full bg-primary" />
                   <span>{format.name}</span>
-                  <span className="text-[10px] text-muted-foreground">({format.count} SKU selected)</span>
+                  <span className="text-[10px] text-muted-foreground">({format.note})</span>
                 </div>
               ))}
             </div>
@@ -67,7 +68,7 @@ export function CrossFormatDialog({ mode, formats, onBack, onContinue }: Props) 
           </Button>
           {canContinue && (
             <Button type="button" size="sm" onClick={onContinue}>
-              I understand - generate anyway
+              {continueLabel}
             </Button>
           )}
         </DialogFooter>

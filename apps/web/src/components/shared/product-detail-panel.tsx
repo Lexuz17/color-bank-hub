@@ -17,6 +17,7 @@ export interface ShadeProfile {
   valueClass?: string | null;
   chromaClass?: string | null;
   similarShades?: { id: string; brand: string; product: string; shade: string; hex: string; lipPhotoUrl?: string | null; gap?: string }[];
+  similarLoading?: boolean;
   format?: string;
   tags?: string[];
   benchmarkedTo?: string[];
@@ -129,7 +130,7 @@ export function ProductDetailPanel({ shade }: { shade: ShadeProfile }) {
         </section>
       )}
       {!!shade.composition?.length && (
-        <section className="space-y-3 p-4">
+        <section className="space-y-3 border-b p-4">
           <h3 className="text-[10px] text-muted-foreground">COLOR COMPOSITION</h3>
           {shade.composition.map((item) => (
             <div key={item.name}>
@@ -150,7 +151,8 @@ export function ProductDetailPanel({ shade }: { shade: ShadeProfile }) {
           <p className="text-[10px] text-muted-foreground">Color composition is only available for own products.</p>
         </section>
       )}
-      {!!shade.similarShades?.length && (
+
+      {(shade.similarShades || shade.similarLoading) && (
         <section className="space-y-2 border-b p-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-[10px] font-medium tracking-wide text-muted-foreground">SIMILAR SHADES (BY COLOR)</h3>
@@ -164,12 +166,16 @@ export function ProductDetailPanel({ shade }: { shade: ShadeProfile }) {
               >
                 <Info />
               </Button>
-              <Button size="icon-xs" variant="outline" aria-label="Previous similar shades" onClick={() => scrollSimilarShades(-1)}>
-                <ChevronLeft />
-              </Button>
-              <Button size="icon-xs" variant="outline" aria-label="Next similar shades" onClick={() => scrollSimilarShades(1)}>
-                <ChevronRight />
-              </Button>
+              {!!shade.similarShades?.length && (
+                <>
+                  <Button size="icon-xs" variant="outline" aria-label="Previous similar shades" onClick={() => scrollSimilarShades(-1)}>
+                    <ChevronLeft />
+                  </Button>
+                  <Button size="icon-xs" variant="outline" aria-label="Next similar shades" onClick={() => scrollSimilarShades(1)}>
+                    <ChevronRight />
+                  </Button>
+                </>
+              )}
             </div>
           </div>
           {showRule && (
@@ -180,8 +186,12 @@ export function ProductDetailPanel({ shade }: { shade: ShadeProfile }) {
               how far it is.
             </p>
           )}
+          {shade.similarLoading && <p className="text-muted-foreground">Finding similar shades…</p>}
+          {!shade.similarLoading && !shade.similarShades?.length && (
+            <p className="text-muted-foreground">No similar shades from other products yet. Click ⓘ to see how they are found.</p>
+          )}
           <div ref={similarShadesRef} className="flex gap-2 overflow-x-auto scroll-smooth pb-1">
-            {shade.similarShades.map((similar) => (
+            {shade.similarShades?.map((similar) => (
               <article key={similar.id} className="w-36 shrink-0 overflow-hidden rounded-md border bg-card">
                 {similar.lipPhotoUrl ? (
                   <img

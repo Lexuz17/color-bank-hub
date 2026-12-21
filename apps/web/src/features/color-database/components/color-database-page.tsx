@@ -9,7 +9,7 @@ import { ApiError } from "@/components/shared/request-feedback";
 import { LoadingState, SearchInput } from "@/components/shared/workspace-components";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 import { useLoadMoreOnScroll } from "../hooks/use-load-more-on-scroll";
-import { CrossFormatDialog } from "./cross-format-dialog";
+import { CrossFormatDialog } from "@/components/shared/cross-format-dialog";
 import { FormatSidebar } from "./format-sidebar";
 import { ShadeTable } from "./shade-table";
 import { noShadeFilters, type ShadeFilterKey, type ShadeFilters } from "./shade-filter-types";
@@ -165,11 +165,9 @@ export function ColorDatabasePage() {
             </Breadcrumb>
             {onlyItem?.baseType && <span className="rounded-sm bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{onlyItem.baseType}</span>}
           </div>
-          {onlyItem && (
-            <p className="text-[11px] text-muted-foreground">
-              {partnerName ? `Maps with ${partnerName} after a cross-format warning` : `${onlyItem.name} maps by itself`}
-            </p>
-          )}
+          <p className="min-h-4 text-[11px] leading-4 text-muted-foreground">
+            {onlyItem && (partnerName ? `Maps with ${partnerName} after a cross-format warning` : `${onlyItem.name} maps by itself`)}
+          </p>
         </div>
         <div className="flex w-full items-center gap-2 sm:w-auto">
           <SearchInput
@@ -216,7 +214,8 @@ export function ColorDatabasePage() {
       {benchmarkDialog && (
         <CrossFormatDialog
           mode={benchmarkDialog}
-          formats={[...selectedFormats.values()]}
+          formats={[...selectedFormats.values()].map((format) => ({ name: format.name, note: `${format.count} SKU selected` }))}
+          continueLabel="I understand - generate anyway"
           onBack={() => setBenchmarkDialog(null)}
           onContinue={() => {
             setBenchmarkDialog(null);
