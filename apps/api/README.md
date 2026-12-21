@@ -42,6 +42,7 @@ All resource paths below begin with `/api`.
 | GET | `/shades` | Search, filter, sort, and paginate shades |
 | GET | `/shades/filter-options` | Distinct selectable values for Color Database filters |
 | GET | `/shades/:id` | Shade, product, brand, and format details |
+| GET | `/shades/:id/similar` | 8 nearest shades by hue and lightness (allowed benchmark sub-categories, other products) |
 | PATCH | `/shades/:id` | Update supported shade fields; recompute metrics when HEX changes |
 | GET | `/classification-configs/active?productFormatItemId=` | Active color cut-offs (season, family, Munsell hue…) of the sub-category's category |
 | GET | `/classification-configs?productFormatId=` | Cut-off versions of a category, newest first |

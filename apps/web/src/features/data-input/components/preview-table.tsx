@@ -67,8 +67,8 @@ export function PreviewTable({ rows, preview, errors: errorsByRow, onlyErrors }:
                 <TableCell>
                   <span className="flex flex-wrap gap-1">
                     {computed?.colorFamily && <Badge variant="secondary">{computed.colorFamily}</Badge>}
-                    {isLabelVariant(computed?.undertone) && <StatusBadge status={capitalize(computed.undertone)} />}
-                    {isLabelVariant(computed?.season) && <StatusBadge status={capitalize(computed.season)} />}
+                    {isLabelVariant(computed?.undertone) && <StatusBadge status={computed.undertone} />}
+                    {isLabelVariant(computed?.season) && <StatusBadge status={computed.season} />}
                   </span>
                 </TableCell>
                 <TableCell className="space-y-0.5">
@@ -93,5 +93,3 @@ export function PreviewTable({ rows, preview, errors: errorsByRow, onlyErrors }:
     </div>
   );
 }
-
-const capitalize = <T extends string>(value: T): Capitalize<T> => (value[0].toUpperCase() + value.slice(1)) as Capitalize<T>;

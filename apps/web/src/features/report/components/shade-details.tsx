@@ -42,11 +42,11 @@ export function ShadeDetails({ shade }: { shade: Shade }) {
         </Field>
         <Field>
           <FieldLabel className="text-[11px] font-normal text-muted-foreground">Undertone</FieldLabel>
-          <FieldContent className="font-medium">{shade.undertone ? <StatusBadge status={capitalize(shade.undertone)} /> : "—"}</FieldContent>
+          <FieldContent className="font-medium">{shade.undertone ? <StatusBadge status={shade.undertone} /> : "—"}</FieldContent>
         </Field>
         <Field>
           <FieldLabel className="text-[11px] font-normal text-muted-foreground">Season</FieldLabel>
-          <FieldContent className="font-medium">{shade.season ? <StatusBadge status={capitalize(shade.season)} /> : "—"}</FieldContent>
+          <FieldContent className="font-medium">{shade.season ? <StatusBadge status={shade.season} /> : "—"}</FieldContent>
         </Field>
         <Field>
           <FieldLabel className="text-[11px] font-normal text-muted-foreground">Hue Munsell</FieldLabel>
@@ -114,5 +114,3 @@ export function ShadeDetails({ shade }: { shade: Shade }) {
     </section>
   );
 }
-
-const capitalize = <T extends string>(value: T): Capitalize<T> => (value[0].toUpperCase() + value.slice(1)) as Capitalize<T>;

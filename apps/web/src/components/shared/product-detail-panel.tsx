@@ -1,3 +1,4 @@
+import type { Season, Undertone } from "@color-bank-hub/contracts/common";
 import { useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, ImageIcon, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -10,12 +11,12 @@ export interface ShadeProfile {
   product: string;
   shade: string;
   hex: string;
-  undertone: "Warm" | "Neutral" | "Cool" | null;
-  season: "Spring" | "Summer" | "Autumn" | "Winter" | "Neutral" | null;
+  undertone: Undertone | null;
+  season: Season | null;
   hueMunsell?: string | null;
   valueClass?: string | null;
   chromaClass?: string | null;
-  similarShades?: { id: string; brand: string; product: string; shade: string; hex: string; lipPhotoUrl?: string | null }[];
+  similarShades?: { id: string; brand: string; product: string; shade: string; hex: string; lipPhotoUrl?: string | null; gap?: string }[];
   format?: string;
   tags?: string[];
   benchmarkedTo?: string[];
@@ -26,8 +27,6 @@ export interface ShadeProfile {
   mayContain?: string;
   composition?: { name: string; percentage: number }[];
 }
-
-const classificationTagStyle = { backgroundColor: "#efeeeb", color: "#292724" };
 
 function contrastColor(hex: string) {
   const match = /^#([\da-f]{6})$/i.exec(hex);
@@ -41,6 +40,7 @@ function contrastColor(hex: string) {
 
 export function ProductDetailPanel({ shade }: { shade: ShadeProfile }) {
   const [expanded, setExpanded] = useState(false);
+  const [showRule, setShowRule] = useState(false);
   const similarShadesRef = useRef<HTMLDivElement>(null);
 
   function scrollSimilarShades(direction: -1 | 1) {
@@ -66,23 +66,11 @@ export function ProductDetailPanel({ shade }: { shade: ShadeProfile }) {
         <div className="flex flex-wrap gap-1">
           {shade.undertone && <StatusBadge status={shade.undertone} />}
           {shade.season && <StatusBadge status={shade.season} />}
-          {shade.hueMunsell && (
-            <Badge variant="secondary" style={classificationTagStyle}>
-              Hue {shade.hueMunsell}
-            </Badge>
-          )}
-          {shade.valueClass && (
-            <Badge variant="secondary" style={classificationTagStyle}>
-              {shade.valueClass} Value
-            </Badge>
-          )}
-          {shade.chromaClass && (
-            <Badge variant="secondary" style={classificationTagStyle}>
-              {shade.chromaClass} Chroma
-            </Badge>
-          )}
+          {shade.hueMunsell && <Badge variant="secondary">Hue {shade.hueMunsell}</Badge>}
+          {shade.valueClass && <Badge variant="secondary">{shade.valueClass} Value</Badge>}
+          {shade.chromaClass && <Badge variant="secondary">{shade.chromaClass} Chroma</Badge>}
           {shade.tags?.map((tag) => (
-            <Badge key={tag} variant="secondary" style={classificationTagStyle}>
+            <Badge key={tag} variant="secondary">
               {tag}
             </Badge>
           ))}
@@ -90,6 +78,7 @@ export function ProductDetailPanel({ shade }: { shade: ShadeProfile }) {
             <span className="text-muted-foreground">Not classified</span>
           )}
         </div>
+        {shade.format && <p className="text-muted-foreground">{shade.format}</p>}
       </section>
       <section className="grid grid-cols-2 gap-2 border-b p-3">
         {shade.lipPhotoUrl ? (
@@ -103,13 +92,10 @@ export function ProductDetailPanel({ shade }: { shade: ShadeProfile }) {
         {shade.swatchPhotoUrl ? (
           <img src={shade.swatchPhotoUrl} alt="Shade swatch" className="aspect-square w-full rounded-md object-cover" />
         ) : (
-          // Placeholder: the shade's own color stands in for the swatch photo.
-          <div
-            role="img"
-            aria-label={`Swatch ${shade.hex}`}
-            className="aspect-square rounded-md border border-foreground/10"
-            style={{ backgroundColor: shade.hex }}
-          />
+          <div className="flex aspect-square flex-col items-center justify-center gap-1 rounded-md bg-muted text-[10px] text-muted-foreground">
+            <ImageIcon className="size-5" />
+            No swatch photo
+          </div>
         )}
       </section>
       {!!(shade.benchmarkedTo?.length || shade.benchmarkFor?.length) && (
@@ -169,6 +155,15 @@ export function ProductDetailPanel({ shade }: { shade: ShadeProfile }) {
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-[10px] font-medium tracking-wide text-muted-foreground">SIMILAR SHADES (BY COLOR)</h3>
             <div className="flex shrink-0 items-center gap-1">
+              <Button
+                size="icon-xs"
+                variant={showRule ? "secondary" : "ghost"}
+                aria-label="How similar shades are found"
+                aria-expanded={showRule}
+                onClick={() => setShowRule(!showRule)}
+              >
+                <Info />
+              </Button>
               <Button size="icon-xs" variant="outline" aria-label="Previous similar shades" onClick={() => scrollSimilarShades(-1)}>
                 <ChevronLeft />
               </Button>
@@ -177,6 +172,14 @@ export function ProductDetailPanel({ shade }: { shade: ShadeProfile }) {
               </Button>
             </div>
           </div>
+          {showRule && (
+            // Keep in step with findSimilarShades in apps/api/src/repositories/shade-repository.ts.
+            <p className="rounded-md bg-muted p-2 text-[10px] leading-relaxed text-muted-foreground">
+              Shades from other products in the sub-categories this shade can be benchmarked with. The 8 nearest by hue (LCh) and lightness only, not
+              ΔE: 15° of hue counts as much as 8 of lightness. Near-gray shades (chroma below 10) match on lightness only. ΔH and ΔL on each card show
+              how far it is.
+            </p>
+          )}
           <div ref={similarShadesRef} className="flex gap-2 overflow-x-auto scroll-smooth pb-1">
             {shade.similarShades.map((similar) => (
               <article key={similar.id} className="w-36 shrink-0 overflow-hidden rounded-md border bg-card">
@@ -194,6 +197,7 @@ export function ProductDetailPanel({ shade }: { shade: ShadeProfile }) {
                   <p className="line-clamp-2 font-medium">
                     {similar.product} · {similar.shade}
                   </p>
+                  {similar.gap && <p className="text-[10px] text-muted-foreground tabular-nums">{similar.gap}</p>}
                 </div>
               </article>
             ))}

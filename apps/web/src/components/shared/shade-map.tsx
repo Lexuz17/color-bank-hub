@@ -26,8 +26,8 @@ register([
 export type MapView = "season" | "color_family" | "hue_circle" | "custom";
 
 export interface ShadeMapHandle {
-  /** The map as a PNG data URL. Throws when a photo's server does not allow reading it back from the canvas. */
-  png: () => string;
+  /** The map drawn on a canvas at 2x, without the selection ring; when zoomed, only the part on screen. Null before the chart exists. */
+  canvas: () => HTMLCanvasElement | null;
 }
 
 interface Props {
@@ -53,12 +53,12 @@ interface Props {
   compact?: boolean;
 }
 
-const SEASON_COLORS: Record<string, { light: [string, string]; dark: [string, string] }> = {
-  spring: { light: ["#fff0d8", "#915f22"], dark: ["#49371f", "#f2d5a2"] },
-  summer: { light: ["#efe8ff", "#6740a0"], dark: ["#382c4c", "#d4bdff"] },
-  autumn: { light: ["#f8e5df", "#994d3d"], dark: ["#492f2a", "#f0b6a5"] },
-  winter: { light: ["#e6effb", "#315f91"], dark: ["#29384c", "#bdd1ef"] },
-  neutral: { light: ["#eaf2e0", "#4f7138"], dark: ["#2e3c28", "#bfd5a7"] },
+const SEASON_TINTS: Record<string, string> = {
+  spring: "--spring",
+  summer: "--summer",
+  autumn: "--autumn",
+  winter: "--winter",
+  neutral: "--neutral",
 };
 
 const SIDES = [
@@ -77,17 +77,25 @@ function tooltipOf(shade: Shade, numbers: string) {
   picture.style.cssText = `width:40px;height:40px;border-radius:4px;object-fit:cover;flex:none;background:${shade.hex}`;
   if (picture instanceof HTMLImageElement && shade.lipPhotoUrl) picture.src = shade.lipPhotoUrl;
   const text = document.createElement("div");
-  for (const [line, weight] of [
-    [shade.name, "600"],
-    [`${shade.brand.name} • ${shade.product.name}`, "400"],
-    [shade.hex, "400"],
-    [numbers, "400"],
-  ]) {
-    const row = document.createElement("div");
-    row.textContent = line;
-    row.style.fontWeight = weight;
-    text.append(row);
-  }
+  const capital = (value: string) => value[0].toUpperCase() + value.slice(1);
+  const profile = [
+    shade.undertone && capital(shade.undertone),
+    shade.season && capital(shade.season),
+    shade.hueMunsell && `Hue ${shade.hueMunsell}`,
+    shade.valueClass && `${shade.valueClass} Value`,
+    shade.chromaClass && `${shade.chromaClass} Chroma`,
+  ];
+  const row = (...content: (string | Node)[]) => {
+    const line = document.createElement("div");
+    line.append(...content);
+    text.append(line);
+  };
+  const brand = document.createElement("b");
+  brand.textContent = shade.brand.name;
+  row(shade.formatItem.name);
+  row(brand, ` • ${shade.product.name} • ${shade.name}`);
+  if (profile.some(Boolean)) row(profile.filter(Boolean).join(" | "));
+  if (numbers) row(numbers);
   card.append(picture, text);
   return card;
 }
@@ -178,9 +186,9 @@ export function ShadeMap({
   }, [zoom]);
 
   useImperativeHandle(ref, () => ({
-    png: () => {
+    canvas: () => {
       const instance = chart.current;
-      if (!instance) return "";
+      if (!instance) return null;
       const background = box.current ? getComputedStyle(box.current).getPropertyValue("--card").trim() : "#fff";
       const option = instance.getOption() as {
         series?: { data?: { id?: string; itemStyle?: Record<string, unknown> }[] }[];
@@ -195,7 +203,18 @@ export function ShadeMap({
       // Keep the selected ring in the interactive map, but omit it from the downloaded image.
       instance.setOption({ series: exportSeries } as EChartsCoreOption);
       try {
-        return instance.getDataURL({ type: "png", pixelRatio: 2, backgroundColor: background });
+        const full = instance.getRenderedCanvas({ pixelRatio: 2, backgroundColor: background });
+        const area = scroller.current;
+        if (!area || zoom <= 1) return full;
+        // Zoomed in: keep only the part on screen, so the image looks like what the user sees.
+        const ratio = full.width / area.scrollWidth;
+        const visible = document.createElement("canvas");
+        visible.width = Math.round(area.clientWidth * ratio);
+        visible.height = Math.round(area.clientHeight * ratio);
+        visible
+          .getContext("2d")
+          ?.drawImage(full, area.scrollLeft * ratio, area.scrollTop * ratio, visible.width, visible.height, 0, 0, visible.width, visible.height);
+        return visible;
       } finally {
         instance.setOption({ series: series.map((entry) => ({ data: entry.data })) } as EChartsCoreOption);
       }
@@ -428,18 +447,14 @@ export function ShadeMap({
       const separate = (regions: Region[]) => {
         for (const [x1, y1, x2, y2] of bordersOf(regions)) lines.push([at(x1, y1), at(x2, y2)]);
       };
-      const darkMode = element.closest(".dark") !== null;
-      const pill = (season: string) => {
-        const [backgroundColor, color] = SEASON_COLORS[season]?.[darkMode ? "dark" : "light"] ?? [token("--muted"), muted];
-        return {
-          color,
-          backgroundColor,
-          fontSize: 11,
-          fontWeight: 600,
-          padding: [3, 8],
-          borderRadius: 999,
-        };
-      };
+      const pill = (tint: string) => ({
+        color: token(`${tint}-foreground`),
+        backgroundColor: token(tint),
+        fontSize: 11,
+        fontWeight: 600,
+        padding: [3, 8],
+        borderRadius: 999,
+      });
       if (view === "custom") {
         lines.push({ xAxis: xOf(0.5) }, { yAxis: yOf(0.5) });
       } else if (config && family) {
@@ -496,7 +511,7 @@ export function ShadeMap({
             cell.label.replace(/^./, (letter) => letter.toUpperCase()),
             {
               position: inner ? "inside" : corner,
-              ...pill(cell.label),
+              ...pill(SEASON_TINTS[cell.label] ?? "--muted"),
             },
           );
         }

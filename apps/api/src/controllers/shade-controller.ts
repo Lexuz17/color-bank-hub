@@ -7,6 +7,10 @@
 // GET    /api/shades/filter-options  listShadeFilterOptions (auth)  -       read  distinct values per list filter
 // shortcut: filter options are global, not narrowed to the selected format; scope them if the lists get long.
 // GET    /api/shades/:id    findShade    (auth)         uuid                read  same + shade_benchmarks (both directions)
+// GET    /api/shades/:id/similar  findSimilarShades (auth)  uuid            read  up to 8 shades for the detail panel carousel.
+//        Proposal, confirm with the client: candidates from the sub-categories the shade may be benchmarked with
+//        (benchmarkAllowedWith), other products only; the 8 nearest by LCh hue and lightness only (brief: not ΔE),
+//        score = hue gap / 15 + lightness gap / 8, lightness only below chroma 10. No cut-off.
 // PATCH  /api/shades/:id    updateShade  catalog:write  shade.shadePatch    write shades, shade_benchmarks
 //        Used by Data Input > Manage Database (edit row). Body may include benchmarkShadeIds: uuid[] = the full list;
 //        the service replaces this shade's shade_benchmarks rows in the same transaction.
@@ -14,7 +18,6 @@
 // To add:
 // - Classify on edit: PATCH recomputes colorMetrics() only; labels are not recomputed when the HEX changes.
 // - List rows: "Benchmark for" / "Benchmarked to" names for the Color Database columns.
-// - GET /api/shades/:id/similar (similar shades carousel). Formula still open in the brief; do not build yet.
 // Benchmark rules (benchmarkShadeIds): this shade is own and each benchmark external -> BUSINESS_RULE BENCHMARK_DIRECTION;
 //   same sub-category or an allowed pair (docs/brief/README.md) -> BUSINESS_RULE BENCHMARK_FORMAT_NOT_ALLOWED;
 //   every id exists -> BUSINESS_RULE BENCHMARK_NOT_FOUND.

@@ -18,7 +18,6 @@ const seasonLabels = {
   winter: "Winter",
   neutral: "Neutral",
 } as const;
-const toneLabels = { warm: "Warm", neutral: "Neutral", cool: "Cool" } as const;
 export function ShadeDatabase({
   productFormatId = null,
   productFormatItemId = null,
@@ -136,18 +135,10 @@ export function ShadeDatabase({
                       </TableCell>
                       <TableCell>{shade.sku}</TableCell>
                       <TableCell>
-                        {shade.undertone ? (
-                          <StatusBadge status={toneLabels[shade.undertone]} />
-                        ) : (
-                          <span className="text-muted-foreground">Unclassified</span>
-                        )}
+                        {shade.undertone ? <StatusBadge status={shade.undertone} /> : <span className="text-muted-foreground">Unclassified</span>}
                       </TableCell>
                       <TableCell>
-                        {shade.season ? (
-                          <StatusBadge status={seasonLabels[shade.season]} />
-                        ) : (
-                          <span className="text-muted-foreground">Unclassified</span>
-                        )}
+                        {shade.season ? <StatusBadge status={shade.season} /> : <span className="text-muted-foreground">Unclassified</span>}
                       </TableCell>
                       <TableCell>
                         <code>{shade.hex}</code>

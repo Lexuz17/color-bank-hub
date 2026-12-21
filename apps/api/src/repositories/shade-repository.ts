@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, ilike, inArray, isNotNull, or, count, getTableColumns, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNotNull, ne, or, count, getTableColumns, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { db } from "#api/lib/db.js";
 import { brands, products, productFormatItems, shadeBenchmarks, shades } from "@color-bank-hub/db";
@@ -100,29 +100,28 @@ export async function listShades(query: ShadeQuery) {
   };
 }
 
-export async function findSimilarShades(id: string) {
-  const [target] = await db.select({ labL: shades.labL, labA: shades.labA, labB: shades.labB }).from(shades).where(eq(shades.id, id));
-  if (!target) fail("NOT_FOUND", "Shade not found");
-  if (target.labL === null || target.labA === null || target.labB === null) return [];
-  const distance = sql<number>`sqrt(power(${shades.labL} - ${target.labL}, 2) + power(${shades.labA} - ${target.labA}, 2) + power(${shades.labB} - ${target.labB}, 2))`;
+/**
+ * The 8 nearest shades on two factors only, hue and lightness (brief: not ΔE). No cut-off, so the list is never empty.
+ * Score = hue gap / 15 + lightness gap / 8: 15° of hue weighs as much as 8 of lightness. Near-gray targets use lightness only.
+ */
+export async function findSimilarShades(target: { productId: string; codes: string[]; lchL: number; lchC: number; lchH: number }) {
+  const hueGap = sql`least(abs(${shades.lchH} - ${target.lchH}), 360 - abs(${shades.lchH} - ${target.lchH}))`;
+  const lightnessGap = sql`abs(${shades.lchL} - ${target.lchL})`;
+  const grayish = target.lchC < 10;
+  const distance = grayish ? lightnessGap : sql`${hueGap} / 15 + ${lightnessGap} / 8`;
   const rows = await db
     .select(view)
     .from(shades)
     .innerJoin(products, eq(products.id, shades.productId))
     .innerJoin(brands, eq(brands.id, products.brandId))
     .innerJoin(productFormatItems, eq(productFormatItems.id, products.productFormatItemId))
-    .where(and(sql`${shades.id} <> ${id}`, isNotNull(shades.labL), isNotNull(shades.labA), isNotNull(shades.labB)))
+    .where(and(inArray(productFormatItems.code, target.codes), ne(shades.productId, target.productId), sql`${distance} is not null`))
     .orderBy(asc(distance), asc(shades.id))
-    .limit(5);
-  const links = await listBenchmarkLinks(rows.map(({ shade }) => shade.id));
-  return rows.map(({ shade, product, brand, formatItem }) => ({
-    ...shade,
-    product,
-    brand,
-    formatItem,
-    benchmarkedTo: links.benchmarkedTo.get(shade.id) ?? [],
-    benchmarkFor: links.benchmarkFor.get(shade.id) ?? [],
-  }));
+    .limit(8);
+  return rows.map(({ shade, product, brand, formatItem }) => {
+    const { composition: _composition, ...publicShade } = shade;
+    return { ...publicShade, product, brand, formatItem };
+  });
 }
 
 export async function listShadeFilterOptions() {

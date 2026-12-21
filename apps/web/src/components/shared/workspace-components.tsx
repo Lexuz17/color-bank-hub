@@ -64,14 +64,15 @@ export function ShadeSwatch({ hex, size = "sm", className, ...props }: Component
     />
   );
 }
+
 const badgeTypes = {
-  Warm: "warm",
-  Neutral: "neutral",
-  Cool: "cool",
-  Spring: "spring",
-  Summer: "summer",
-  Autumn: "autumn",
-  Winter: "winter",
+  warm: "warm",
+  neutral: "neutral",
+  cool: "cool",
+  spring: "spring",
+  summer: "summer",
+  autumn: "autumn",
+  winter: "winter",
   Pending: "warning",
   Approved: "success",
   Formulating: "info",
@@ -83,10 +84,10 @@ const badgeTypes = {
   "Pending Approval": "warning",
   Disabled: "destructive",
 } as const;
-const colorLabels = new Set(["Warm", "Neutral", "Cool", "Spring", "Summer", "Autumn", "Winter"]);
+const colorLabels = new Set(["warm", "neutral", "cool", "spring", "summer", "autumn", "winter"]);
 export function StatusBadge({ status }: { status: keyof typeof badgeTypes }) {
   return (
-    <Badge variant={badgeTypes[status]} className={colorLabels.has(status) ? "rounded-full" : undefined}>
+    <Badge variant={badgeTypes[status]} className={colorLabels.has(status) ? "rounded-full capitalize" : undefined}>
       {status}
     </Badge>
   );

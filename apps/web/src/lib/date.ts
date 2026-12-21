@@ -12,8 +12,17 @@ const dateTimeFormat = new Intl.DateTimeFormat(locale, {
   timeStyle: "short",
 });
 
+const fileStampFormat = new Intl.DateTimeFormat("sv-SE", {
+  timeZone,
+  dateStyle: "short",
+  timeStyle: "medium",
+});
+
 /** ISO timestamp from the API -> "27 Nov 2026". */
 export const formatDate = (iso: string) => dateFormat.format(new Date(iso));
 
 /** ISO timestamp from the API -> "27 Nov 2026, 14:05". */
 export const formatDateTime = (iso: string) => dateTimeFormat.format(new Date(iso));
+
+/** ISO timestamp -> "20261127-140509", compact and safe in file names. */
+export const formatFileTimestamp = (iso: string) => fileStampFormat.format(new Date(iso)).replace(/[-:]/g, "").replace(" ", "-");

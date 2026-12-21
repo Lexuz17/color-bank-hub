@@ -11,26 +11,43 @@ import { Button } from "@/components/ui/button";
 import { useActiveConfig } from "@/api/classification-configs/classification-config-queries";
 import { useProductFormats } from "@/api/product-formats/product-format-queries";
 import { useShade, useShades, useSimilarShades } from "@/api/shades/shade-queries";
-import type { AxisKey } from "@/components/shared/map-axes";
+import { type AxisKey, axes } from "@/components/shared/map-axes";
 import { MapToolbar } from "./map-toolbar";
 import { MappingSidebar } from "./mapping-sidebar";
 import { SaveMappingDialog } from "./save-mapping-dialog";
 import { type MapView, ShadeMap, type ShadeMapHandle } from "@/components/shared/shade-map";
 import { useCreateMapping, useUpdateMapping } from "../hooks/mapping-mutations";
 import { useMapping } from "../hooks/mapping-queries";
+import { mapImageWithFooter } from "../utils/map-image";
+import { useSession } from "@/features/auth/hooks/use-session";
+import { formatDateTime, formatFileTimestamp } from "@/lib/date";
 
-// Display labels for the stored lowercase enums.
-const labels = {
-  warm: "Warm",
-  neutral: "Neutral",
-  cool: "Cool",
-  spring: "Spring",
-  summer: "Summer",
-  autumn: "Autumn",
-  winter: "Winter",
-} as const;
+const viewLabels: Record<Exclude<MapView, "custom">, string> = {
+  season: "By season",
+  color_family: "By color family",
+  hue_circle: "Hue circle",
+};
 
 const maxZoom = 6;
+
+// "ΔH 3.6° · ΔL 1.6": how far a similar shade is on the two factors the API ranks by.
+function gapBetween(from: Shade, to: Shade) {
+  if (from.lchH === null || from.lchL === null || to.lchH === null || to.lchL === null) return undefined;
+  const turn = Math.abs(from.lchH - to.lchH) % 360;
+  return `ΔH ${Math.min(turn, 360 - turn).toFixed(1)}° · ΔL ${Math.abs(from.lchL - to.lchL).toFixed(1)}`;
+}
+
+// Shades picked in Color Database "Map selected". Read once, then removed so a reload starts empty.
+function takePreselectedShades(): Shade[] {
+  try {
+    const cached = sessionStorage.getItem("color_bank_preselected_shades");
+    sessionStorage.removeItem("color_bank_preselected_shades");
+    const parsed: unknown = cached ? JSON.parse(cached) : [];
+    return Array.isArray(parsed) ? (parsed as Shade[]) : [];
+  } catch {
+    return [];
+  }
+}
 
 export function ShadeMappingPage() {
   const formats = useProductFormats();
@@ -63,69 +80,67 @@ export function ShadeMappingPage() {
   const [hideProductName, setHideProductName] = useState(false);
   const activeConfig = useActiveConfig(generated ? itemId : null);
 
+  const session = useSession();
   const routeSearch = useSearch({ strict: false }) as { itemId?: number; productId?: string; mappingId?: string };
-  const savedMapping = useMapping(routeSearch.mappingId ?? null);
-  // Opened from an automatic map of My Mappings: every shade of that product.
+  // The URL decides how the page opens:
+  // saved     = My Mappings, a saved map (?mappingId)
+  // auto      = My Mappings, automatic map of one product (?productId&itemId)
+  // selection = Color Database "Map selected" (shades in sessionStorage), or a plain visit
+  const openMode = routeSearch.mappingId ? "saved" : routeSearch.productId ? "auto" : "selection";
+  const savedMapping = useMapping(openMode === "saved" ? (routeSearch.mappingId ?? null) : null);
   // shortcut: first 100 shades (API page limit), page through them when one product passes 100.
   const brandShades = useShades(
     { productId: routeSearch.productId, productFormatItemId: routeSearch.itemId, pageSize: 100 },
-    !!routeSearch.productId && !!routeSearch.itemId,
+    openMode === "auto" && !!routeSearch.itemId,
   );
 
+  // Fill the starting state once. After that only the user changes it,
+  // so a refetch or another query's cache never overwrites the selection.
+  const opened = useRef(false);
   useEffect(() => {
-    try {
-      const cached = sessionStorage.getItem("color_bank_preselected_shades");
-      if (cached) {
-        const parsed = JSON.parse(cached) as Shade[];
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const preselected = new Map<string, Shade>();
-          for (const shade of parsed) {
-            preselected.set(shade.id, shade);
-          }
-          setSelectedShades(preselected);
-          const initialItemId = routeSearch?.itemId ?? parsed[0]?.formatItem?.id ?? null;
-          if (initialItemId) setItemId(initialItemId);
-          if (parsed[0]?.formatItem?.productFormatId) {
-            setCategoryId(parsed[0].formatItem.productFormatId);
-          }
-          sessionStorage.removeItem("color_bank_preselected_shades");
-          return;
-        }
+    if (opened.current) return;
+
+    if (openMode === "saved") {
+      const mapping = savedMapping.data;
+      if (!mapping) return; // still loading
+      setMappingId(mapping.id);
+      setItemId(mapping.productFormatItemId);
+      setSelectedShades(new Map(mapping.shades.map((shade) => [shade.id, shade])));
+      setMapName(mapping.name);
+      setNotes(mapping.notes ?? "");
+      setViewMode(mapping.viewMode);
+      if (mapping.axisX && mapping.axisY) {
+        setAxisX(mapping.axisX as AxisKey);
+        setAxisY(mapping.axisY as AxisKey);
       }
-    } catch {
-      // ignore
+      setShowPhoto(mapping.showPhoto);
+      setHideProductName(mapping.hideProductName);
+      setGenerated(true);
     }
 
-    if (routeSearch?.itemId) {
-      setItemId(routeSearch.itemId);
+    if (openMode === "auto") {
+      const shades = brandShades.data?.items;
+      if (!shades) return; // still loading
+      if (routeSearch.itemId) setItemId(routeSearch.itemId);
+      if (shades[0]) {
+        setSelectedShades(new Map(shades.map((shade) => [shade.id, shade])));
+        setMapName(`${shades[0].brand.name} — ${shades[0].formatItem.name}`);
+        setGenerated(true);
+      }
     }
-  }, [routeSearch?.itemId]);
 
-  useEffect(() => {
-    const mapping = savedMapping.data;
-    if (!mapping) return;
-    setMappingId(mapping.id);
-    setItemId(mapping.productFormatItemId);
-    setSelectedShades(new Map(mapping.shades.map((shade) => [shade.id, shade])));
-    setMapName(mapping.name);
-    setNotes(mapping.notes ?? "");
-    setViewMode(mapping.viewMode);
-    if (mapping.axisX && mapping.axisY) {
-      setAxisX(mapping.axisX as AxisKey);
-      setAxisY(mapping.axisY as AxisKey);
+    if (openMode === "selection") {
+      const preselected = takePreselectedShades();
+      if (preselected.length) {
+        setSelectedShades(new Map(preselected.map((shade) => [shade.id, shade])));
+        setGenerated(true);
+      }
+      const startItemId = routeSearch.itemId ?? preselected[0]?.formatItem.id;
+      if (startItemId) setItemId(startItemId);
     }
-    setShowPhoto(mapping.showPhoto);
-    setHideProductName(mapping.hideProductName);
-    setGenerated(true);
-  }, [savedMapping.data]);
 
-  useEffect(() => {
-    const first = brandShades.data?.items[0];
-    if (!brandShades.data || !first) return;
-    setSelectedShades(new Map(brandShades.data.items.map((shade) => [shade.id, shade])));
-    setMapName(`${first.brand.name} — ${first.formatItem.name}`);
-    setGenerated(true);
-  }, [brandShades.data]);
+    opened.current = true;
+  }, [openMode, routeSearch.itemId, savedMapping.data, brandShades.data]);
 
   useEffect(() => {
     if (itemId && formats.data && !categoryId) {
@@ -170,24 +185,34 @@ export function ShadeMappingPage() {
 
   function downloadMap() {
     try {
+      const map = mapRef.current?.canvas();
+      if (!map) return;
+      const shades = [...selectedShades.values()];
+      const format = formats.data?.find((category) => category.id === categoryId);
+      const item = format?.items.find((formatItem) => formatItem.id === itemId);
+      const brandCount = new Set(shades.map((shade) => shade.brand.id)).size;
+      const view = viewMode === "custom" ? `${axes[axisY].label} vs ${axes[axisX].label}` : viewLabels[viewMode];
+      const userName = session.data?.user.name;
+      const now = new Date().toISOString();
       const link = document.createElement("a");
-      link.href = mapRef.current?.png() ?? "";
-      link.download = `${mapName || "Shade Map"}.png`;
+      link.href = mapImageWithFooter(map, {
+        title: mapName || "Shade Map",
+        details: [
+          [format?.name, item?.name].filter(Boolean).join(" › "),
+          `${shades.length} ${shades.length === 1 ? "shade" : "shades"}`,
+          `${brandCount} ${brandCount === 1 ? "brand" : "brands"}`,
+          view,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        generated: `Generated ${formatDateTime(now)} WIB${userName ? ` by ${userName}` : ""}`,
+      });
+      link.download = `${mapName || "Shade Map"} ${formatFileTimestamp(now)}.png`;
       link.click();
     } catch {
       // A canvas that drew an image from another server cannot be exported.
       toast.error("Could not download the map with photos. Turn off view photo and try again.");
     }
-  }
-
-  function resetMap() {
-    setZoom(1);
-    setCategoryId(null);
-    setItemId(null);
-    changeSelectedShades(new Map());
-    setActiveId(null);
-    setMappingId(null);
-    setNotes("");
   }
 
   return (
@@ -209,8 +234,8 @@ export function ShadeMappingPage() {
               product: activeShade.product.name,
               shade: activeShade.name,
               hex: activeShade.hex,
-              undertone: activeShade.undertone ? labels[activeShade.undertone] : null,
-              season: activeShade.season ? labels[activeShade.season] : null,
+              undertone: activeShade.undertone,
+              season: activeShade.season,
               hueMunsell: activeShade.hueMunsell,
               valueClass: activeShade.valueClass,
               chromaClass: activeShade.chromaClass,
@@ -221,6 +246,7 @@ export function ShadeMappingPage() {
                 shade: shade.name,
                 hex: shade.hex,
                 lipPhotoUrl: shade.lipPhotoUrl,
+                gap: gapBetween(activeShade, shade),
               })),
               format: activeShade.formatItem.name,
               tags: [],
@@ -320,7 +346,7 @@ export function ShadeMappingPage() {
                 {hideProductName ? <Eye /> : <EyeOff />}
                 {hideProductName ? "show product name" : "hide product name"}
               </Button>
-              <Button size="sm" variant="outline" onClick={resetMap}>
+              <Button size="sm" variant="outline" disabled={zoom === 1} onClick={() => setZoom(1)}>
                 <RotateCcw />
                 reset
               </Button>

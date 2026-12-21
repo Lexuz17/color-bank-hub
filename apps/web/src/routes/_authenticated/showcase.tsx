@@ -525,7 +525,7 @@ function ShowcasePage() {
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex flex-wrap gap-2">
-                {(["Warm", "Neutral", "Cool", "Spring", "Summer", "Autumn", "Winter", "Pending", "Approved", "Formulating", "Closed"] as const).map(
+                {(["warm", "neutral", "cool", "spring", "summer", "autumn", "winter", "Pending", "Approved", "Formulating", "Closed"] as const).map(
                   (status) => (
                     <StatusBadge key={status} status={status} />
                   ),

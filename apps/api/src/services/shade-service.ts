@@ -1,3 +1,4 @@
+import { benchmarkAllowedWith } from "@color-bank-hub/contracts/catalog";
 import { can, type Role } from "@color-bank-hub/contracts/rbac";
 import type { ShadeInput, ShadePatch, ShadeQuery } from "@color-bank-hub/contracts/shade";
 import type { Executor } from "#api/lib/db.js";
@@ -41,8 +42,14 @@ export async function findShade(id: string, role: Role) {
   return withPhotoUrls(visibleShade(await repository.findShade(id), role));
 }
 
+/** Candidates come from the sub-categories this shade may be benchmarked with, other products only. */
 export async function findSimilarShades(id: string) {
-  return Promise.all((await repository.findSimilarShades(id)).map(withPhotoUrls));
+  const shade = await repository.findShade(id);
+  const { lchL, lchC, lchH } = shade;
+  if (lchL === null || lchC === null || lchH === null) return [];
+  const codes = benchmarkAllowedWith[shade.formatItem.code] ?? [shade.formatItem.code];
+  const similar = await repository.findSimilarShades({ productId: shade.productId, codes, lchL, lchC, lchH });
+  return Promise.all(similar.map(withPhotoUrls));
 }
 
 export const findShadesForImport = (input: { productIds: string[]; names: string[]; skus: string[] }) => repository.findShadesForImport(input);

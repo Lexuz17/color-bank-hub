@@ -31,6 +31,20 @@
   --color-warning-foreground: var(--warning-foreground);
   --color-info: var(--info);
   --color-info-foreground: var(--info-foreground);
+  --color-warm: var(--warm);
+  --color-warm-foreground: var(--warm-foreground);
+  --color-neutral: var(--neutral);
+  --color-neutral-foreground: var(--neutral-foreground);
+  --color-cool: var(--cool);
+  --color-cool-foreground: var(--cool-foreground);
+  --color-spring: var(--spring);
+  --color-spring-foreground: var(--spring-foreground);
+  --color-summer: var(--summer);
+  --color-summer-foreground: var(--summer-foreground);
+  --color-autumn: var(--autumn);
+  --color-autumn-foreground: var(--autumn-foreground);
+  --color-winter: var(--winter);
+  --color-winter-foreground: var(--winter-foreground);
 
   --font-sans: "Geist Variable", sans-serif;
 
@@ -137,6 +151,21 @@
   --warning-foreground: #896821;
   --info: #e8eff8;
   --info-foreground: #466c98;
+  /* Undertone and season labels (badges and Shade Map pills). */
+  --warm: #fff0d8;
+  --warm-foreground: #83541c;
+  --neutral: #eaf2e0;
+  --neutral-foreground: #4f7138;
+  --cool: #e5f2fc;
+  --cool-foreground: #2f6592;
+  --spring: #fff0d8;
+  --spring-foreground: #915f22;
+  --summer: #efe8ff;
+  --summer-foreground: #6740a0;
+  --autumn: #f8e5df;
+  --autumn-foreground: #994d3d;
+  --winter: #e6effb;
+  --winter-foreground: #315f91;
   --chart-1: #bd6043;
   --chart-2: #aa6d78;
   --chart-3: #d68e7b;
@@ -161,6 +190,20 @@
   --warning-foreground: #ead29a;
   --info: #233143;
   --info-foreground: #acc5e6;
+  --warm: #49371f;
+  --warm-foreground: #f2d5a2;
+  --neutral: #2e3c28;
+  --neutral-foreground: #bfd5a7;
+  --cool: #263b4d;
+  --cool-foreground: #b5d5ee;
+  --spring: #49371f;
+  --spring-foreground: #f2d5a2;
+  --summer: #382c4c;
+  --summer-foreground: #d4bdff;
+  --autumn: #492f2a;
+  --autumn-foreground: #f0b6a5;
+  --winter: #29384c;
+  --winter-foreground: #bdd1ef;
   --background: oklch(0.145 0 0);
 
   --foreground: oklch(0.985 0 0);

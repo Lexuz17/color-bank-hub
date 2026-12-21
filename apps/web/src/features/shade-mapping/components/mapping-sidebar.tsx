@@ -7,7 +7,7 @@ import { useDeferredValue, useState } from "react";
 import { useBrands } from "@/api/brands/brand-queries";
 import { useProducts } from "@/api/products/product-queries";
 import { useShades } from "@/api/shades/shade-queries";
-import { SearchInput, ShadeSwatch, StatusBadge } from "@/components/shared/workspace-components";
+import { SearchInput, ShadeSwatch } from "@/components/shared/workspace-components";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
@@ -25,7 +25,7 @@ const noFilters = {
 // API max page size. shortcut: no paging in the list; users narrow it with filters.
 const LIST_LIMIT = 100;
 
-const capitalize = <T extends string>(text: T): Capitalize<T> => (text[0].toUpperCase() + text.slice(1)) as Capitalize<T>;
+const capitalize = (text: string) => text[0].toUpperCase() + text.slice(1);
 
 interface Props {
   formats: ProductFormat[];
@@ -59,6 +59,7 @@ export function MappingSidebar(props: Props) {
             value={categoryId === null ? null : String(categoryId)}
             placeholder="Category"
             disabled={locked}
+            className={locked ? "has-disabled:opacity-100 *:disabled:opacity-100" : undefined}
             options={formats.map((format) => [String(format.id), format.name])}
             onChange={(value) => props.onCategoryChange(Number(value))}
           />
@@ -66,11 +67,12 @@ export function MappingSidebar(props: Props) {
             value={itemId === null ? null : String(itemId)}
             placeholder="Sub-category"
             disabled={locked || !category}
+            className={locked ? "has-disabled:opacity-100 *:disabled:opacity-100" : undefined}
             options={(category?.items ?? []).map((entry) => [String(entry.id), `${entry.name} (${entry.count})`])}
             onChange={(value) => props.onItemChange(Number(value))}
           />
         </div>
-        <p className="flex gap-1.5 rounded border border-primary/30 bg-accent p-2 text-[10px] text-primary">
+        <p className="flex gap-1.5 rounded border border-primary/30 bg-accent p-2 text-[10px] font-medium text-accent-foreground">
           <Lock className="mt-0.5 size-3 shrink-0" />
           {locked && category && item
             ? `Locked to ${category.name} – ${item.name}. Clear selection to switch.`
@@ -206,12 +208,15 @@ function SkuList({ productFormatItemId, selected, onSelectedChange, activeId, on
                 >
                   {shade.name}
                 </button>
-                <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px] text-muted-foreground">
-                  <span className="truncate">
-                    {shade.brand.name} · {shade.product.name}
-                  </span>
-                  {shade.season && <StatusBadge status={capitalize(shade.season)} />}
-                  {shade.hueMunsell && <span>{munsellHues[shade.hueMunsell] ?? shade.hueMunsell}</span>}
+                <span className="block truncate text-[10px] text-muted-foreground">
+                  {[
+                    shade.brand.name,
+                    shade.product.name,
+                    shade.season && capitalize(shade.season),
+                    shade.hueMunsell && (munsellHues[shade.hueMunsell] ?? shade.hueMunsell),
+                  ]
+                    .filter(Boolean)
+                    .join(" • ")}
                 </span>
               </span>
             </label>

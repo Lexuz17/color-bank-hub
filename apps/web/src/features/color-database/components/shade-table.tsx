@@ -25,9 +25,6 @@ interface Props {
   onToggleAll: (shades: Shade[], checked: boolean) => void;
 }
 
-const seasonLabels = { spring: "Spring", summer: "Summer", autumn: "Autumn", winter: "Winter", neutral: "Neutral" } as const;
-const toneLabels = { warm: "Warm", neutral: "Neutral", cool: "Cool" } as const;
-
 const one = (value: number | null) => (value === null ? "—" : String(Number(value.toFixed(1))));
 
 export function ShadeTable({
@@ -131,8 +128,8 @@ export function ShadeTable({
                     {shade.name}
                   </span>
                 </TableCell>
-                <TableCell>{shade.undertone ? <StatusBadge status={toneLabels[shade.undertone]} /> : "—"}</TableCell>
-                <TableCell>{shade.season ? <StatusBadge status={seasonLabels[shade.season]} /> : "—"}</TableCell>
+                <TableCell>{shade.undertone ? <StatusBadge status={shade.undertone} /> : "—"}</TableCell>
+                <TableCell>{shade.season ? <StatusBadge status={shade.season} /> : "—"}</TableCell>
                 <TableCell>{shade.hueMunsell ?? "—"}</TableCell>
                 <TableCell>{shade.colorFamily ?? "—"}</TableCell>
                 <TableCell>{shade.valueClass ?? "—"}</TableCell>
