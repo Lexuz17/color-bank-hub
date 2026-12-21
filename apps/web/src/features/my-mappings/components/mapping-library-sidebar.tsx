@@ -63,14 +63,14 @@ function Row({
   return (
     <div
       aria-current={active ? "true" : undefined}
-      className="group relative flex items-center border-l-2 border-transparent hover:bg-muted aria-[current=true]:border-primary aria-[current=true]:bg-accent aria-[current=true]:font-medium aria-[current=true]:text-primary"
+      className="group relative flex items-center border-l-2 border-transparent hover:bg-muted aria-[current=true]:border-primary aria-[current=true]:bg-accent aria-[current=true]:font-medium aria-[current=true]:text-accent-foreground"
     >
       <button type="button" className="flex min-w-0 flex-1 items-center gap-2 py-2 pr-2 pl-4 text-left" onClick={onClick}>
         {multi && active ? <Check className="size-3 shrink-0" /> : <span className="mx-1 size-1 shrink-0 rounded-full bg-chart-2" />}
         <span className="truncate">{label}</span>
         <span
           className={cn(
-            "ml-auto rounded-full bg-muted px-1.5 text-[10px] font-normal text-muted-foreground group-aria-[current=true]:bg-primary/10 group-aria-[current=true]:text-primary",
+            "ml-auto rounded-full bg-muted px-1.5 text-[10px] font-normal text-muted-foreground group-aria-[current=true]:bg-primary/10 group-aria-[current=true]:text-accent-foreground",
             actions && "group-focus-within:invisible group-hover:invisible",
           )}
         >

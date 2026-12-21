@@ -41,7 +41,7 @@ function Row({
       aria-pressed={state === "all"}
       onClick={onClick}
       className={`flex w-full items-center gap-2 border-l-2 py-2 pr-3 text-left hover:bg-muted ${indent ? "pl-8" : "pl-4 font-medium"} ${
-        state === "none" ? "border-transparent" : "border-primary bg-accent text-primary"
+        state === "none" ? "border-transparent" : "border-primary bg-accent text-accent-foreground"
       }`}
     >
       {state === "all" ? (
@@ -78,7 +78,7 @@ export function FormatSidebar({ itemIds, onChange, selectionCount, selectionLabe
           type="button"
           aria-current={itemIds.length === 0 ? "true" : undefined}
           onClick={() => onChange([])}
-          className="flex w-full items-center gap-2 border-b border-l-2 border-transparent px-4 py-2 text-left font-medium hover:bg-muted aria-[current=true]:border-primary aria-[current=true]:bg-accent aria-[current=true]:text-primary"
+          className="flex w-full items-center gap-2 border-b border-l-2 border-transparent px-4 py-2 text-left font-medium hover:bg-muted aria-[current=true]:border-primary aria-[current=true]:bg-accent aria-[current=true]:text-accent-foreground"
         >
           All formats
         </button>

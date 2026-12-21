@@ -138,7 +138,7 @@ export function WorkflowSteps({
             completed || index < activeStep
               ? "border-success-foreground/15 bg-success text-success-foreground"
               : index === activeStep
-                ? "border-primary/30 bg-accent text-primary"
+                ? "border-primary/30 bg-accent text-accent-foreground"
                 : "text-muted-foreground",
           )}
         >

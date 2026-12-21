@@ -263,7 +263,10 @@ function SkuList({ itemIds, selected, onSelectedChange, activeId, onOpenShade }:
                 <span className="min-w-0 flex-1">
                   <button
                     type="button"
-                    className={cn("block max-w-full truncate text-left hover:underline", shade.id === activeId && "font-medium text-primary")}
+                    className={cn(
+                      "block max-w-full truncate text-left hover:underline",
+                      shade.id === activeId && "font-medium text-accent-foreground",
+                    )}
                     onClick={() => onOpenShade(shade)}
                   >
                     {shade.name}

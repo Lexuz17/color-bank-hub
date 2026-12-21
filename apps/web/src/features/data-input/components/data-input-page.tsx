@@ -54,7 +54,7 @@ export function DataInputPage() {
             key={item.id}
             type="button"
             aria-current={item.id === method ? "true" : undefined}
-            className="flex w-full items-center gap-2 border-l-2 border-transparent px-4 py-2 text-left text-muted-foreground hover:bg-muted aria-[current=true]:border-primary aria-[current=true]:bg-accent aria-[current=true]:text-primary"
+            className="flex w-full items-center gap-2 border-l-2 border-transparent px-4 py-2 text-left text-muted-foreground hover:bg-muted aria-[current=true]:border-primary aria-[current=true]:bg-accent aria-[current=true]:text-accent-foreground"
             onClick={() => setMethod(item.id)}
           >
             <item.icon className="size-3.5" />

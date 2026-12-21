@@ -88,7 +88,7 @@ export function AppHeader({
             key={item.label}
             to={item.to}
             aria-current={activeSection === item.label ? "page" : undefined}
-            className="flex shrink-0 items-center gap-1 border-b-2 border-transparent px-3 text-[11px] whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:font-medium aria-[current=page]:text-primary"
+            className="flex shrink-0 items-center gap-1 border-b-2 border-transparent px-3 text-[11px] whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:font-medium aria-[current=page]:text-accent-foreground"
           >
             {"icon" in item && <item.icon className="size-3" />}
             {item.label}

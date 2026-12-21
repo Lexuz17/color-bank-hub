@@ -20,7 +20,7 @@ export function SelectionSummary({ count, label, onClear, onMap }: Props) {
       </div>
       {count > 0 && (
         <div className="space-y-2 rounded-lg border border-primary/20 bg-accent p-2.5">
-          <p className="font-semibold text-primary">
+          <p className="font-semibold text-accent-foreground">
             {count} {count === 1 ? "shade" : "shades"} selected from {label}
           </p>
           <div className="flex gap-1.5">

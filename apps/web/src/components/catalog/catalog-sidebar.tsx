@@ -40,7 +40,7 @@ export function CatalogSidebar({
         <button
           type="button"
           aria-current={normalizedValue === null ? "true" : undefined}
-          className="flex w-full items-center gap-2 border-l-2 border-transparent px-4 py-2 text-left hover:bg-muted aria-[current=true]:border-primary aria-[current=true]:bg-accent aria-[current=true]:text-primary"
+          className="flex w-full items-center gap-2 border-l-2 border-transparent px-4 py-2 text-left hover:bg-muted aria-[current=true]:border-primary aria-[current=true]:bg-accent aria-[current=true]:text-accent-foreground"
           onClick={() => onChange(null)}
         >
           <Palette className="size-3" />
@@ -64,7 +64,7 @@ export function CatalogSidebar({
             <div key={format.id}>
               <div
                 aria-current={isSegmentSelected ? "true" : undefined}
-                className="flex w-full items-center border-l-2 border-transparent px-3 py-2 text-left font-medium hover:bg-muted aria-[current=true]:border-primary aria-[current=true]:bg-accent aria-[current=true]:text-primary group"
+                className="flex w-full items-center border-l-2 border-transparent px-3 py-2 text-left font-medium hover:bg-muted aria-[current=true]:border-primary aria-[current=true]:bg-accent aria-[current=true]:text-accent-foreground group"
               >
                 <button
                   type="button"
@@ -85,7 +85,7 @@ export function CatalogSidebar({
                   }}
                 >
                   <span>{format.name}</span>
-                  <span className="text-[10px] text-muted-foreground group-aria-[current=true]:text-primary/80">{format.count ?? 0}</span>
+                  <span className="text-[10px] text-muted-foreground group-aria-[current=true]:text-accent-foreground">{format.count ?? 0}</span>
                 </button>
               </div>
               {!isCollapsed &&
@@ -97,7 +97,7 @@ export function CatalogSidebar({
                       type="button"
                       aria-current={isSubsegmentSelected ? "true" : undefined}
                       onClick={() => onChange({ type: "subsegment", id: item.id })}
-                      className="flex w-full items-center gap-2 border-l-2 border-transparent py-2 pr-4 pl-8 text-left text-muted-foreground hover:bg-muted aria-[current=true]:border-primary aria-[current=true]:bg-accent aria-[current=true]:text-primary"
+                      className="flex w-full items-center gap-2 border-l-2 border-transparent py-2 pr-4 pl-8 text-left text-muted-foreground hover:bg-muted aria-[current=true]:border-primary aria-[current=true]:bg-accent aria-[current=true]:text-accent-foreground"
                     >
                       <span className="size-1 rounded-full bg-chart-2" />
                       {item.name}

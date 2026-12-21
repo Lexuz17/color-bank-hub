@@ -14,7 +14,7 @@ export function MappingSteps({ active }: { active: number }) {
             aria-current={index === active ? "step" : undefined}
             className={cn(
               "flex items-center justify-center gap-1.5 border-b-2 border-transparent px-1 py-2.5 text-[11px] whitespace-nowrap text-muted-foreground",
-              index === active && "border-primary font-medium text-primary",
+              index === active && "border-primary font-medium text-accent-foreground",
             )}
           >
             <span

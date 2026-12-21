@@ -181,7 +181,7 @@ export function ReportForm() {
                   variant="outline"
                   className={cn(
                     "flex-1 capitalize",
-                    field.state.value === priority && "border-primary bg-primary/10 text-primary hover:bg-primary/10",
+                    field.state.value === priority && "border-primary bg-primary/10 text-accent-foreground hover:bg-primary/10",
                   )}
                   onClick={() => field.handleChange(priority)}
                 >

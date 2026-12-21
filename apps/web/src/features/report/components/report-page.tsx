@@ -31,7 +31,7 @@ export function ReportPage() {
                   type="button"
                   className={cn(
                     "rounded-full border px-3 py-0.5 text-xs capitalize transition-colors hover:bg-muted",
-                    status === option && "border-primary bg-primary/10 text-primary hover:bg-primary/10",
+                    status === option && "border-primary bg-primary/10 text-accent-foreground hover:bg-primary/10",
                   )}
                   onClick={() => {
                     setStatus(option);

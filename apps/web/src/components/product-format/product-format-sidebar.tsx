@@ -102,7 +102,7 @@ export function ProductFormatSidebar({
                   key={name}
                   aria-current={value === name ? "true" : undefined}
                   onClick={() => onValueChange(name)}
-                  className="flex w-full items-center gap-2 border-l-2 border-transparent py-2 pr-3 pl-8 text-left text-muted-foreground hover:bg-muted aria-[current=true]:border-primary aria-[current=true]:bg-accent aria-[current=true]:text-primary"
+                  className="flex w-full items-center gap-2 border-l-2 border-transparent py-2 pr-3 pl-8 text-left text-muted-foreground hover:bg-muted aria-[current=true]:border-primary aria-[current=true]:bg-accent aria-[current=true]:text-accent-foreground"
                 >
                   <span aria-hidden="true" className="size-1 rounded-sm bg-chart-2" />
                   <span>{name}</span>
