@@ -7,6 +7,7 @@ import { useInfiniteShades, useShadeFilterOptions } from "@/api/shades/shade-que
 import { PageShell } from "@/components/layout/page-shell";
 import { ApiError } from "@/components/shared/request-feedback";
 import { LoadingState, SearchInput } from "@/components/shared/workspace-components";
+import { Button } from "@/components/ui/button";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 import { useLoadMoreOnScroll } from "../hooks/use-load-more-on-scroll";
 import { CrossFormatDialog } from "@/components/shared/cross-format-dialog";
@@ -74,6 +75,13 @@ export function ColorDatabasePage() {
       ...current,
       [key]: checked ? [...new Set([...current[key], value])] : current[key].filter((selectedValue) => selectedValue !== value),
     }));
+  }
+
+  const filtered = search !== "" || Object.values(filters).some((values) => values.length > 0);
+
+  function resetFilters() {
+    setSearch("");
+    setFilters(noShadeFilters);
   }
 
   function sortBy(column: ShadeSort) {
@@ -177,6 +185,10 @@ export function ColorDatabasePage() {
             }}
             className="w-full sm:w-72"
           />
+
+          <Button variant="outline" disabled={!filtered} onClick={resetFilters}>
+            Reset filters
+          </Button>
         </div>
       </div>
 
