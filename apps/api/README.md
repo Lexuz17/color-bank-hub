@@ -188,7 +188,11 @@ Throw with `fail(code, message, reason?)` from `src/core/errors.ts`. Internal SQ
 
 ## Tests
 
-`pnpm test` runs validation, color conversion, permission, and Hono route tests through Turbo. Route tests inject a user with `createApp({ resolveUser })` instead of a real session. Database integration tests run only when `TEST_DATABASE_URL` is explicitly supplied to the Turbo test task. Use a development Docker database: tests create uniquely named fixture rows and clean up only their own records. Existing schema/migrations must be applied first. Database integration tests are not cached.
+`pnpm --filter api test` needs PostgreSQL (`pnpm docker:db`). The tests use their own database, the one of `DATABASE_URL` with `_test` behind its name: it is created and migrated by itself, and emptied before every test. They only run against a local server, so the development data is never touched.
+
+- One file per module in `test/`, with the cases that work and the ones the API must refuse. `routes.test.ts` holds sign-in, permissions per role and invalid input; `validation.test.ts` the schemas and color formulas.
+- The tests call the real endpoints without a running server: `await as(users.pid).get("/shades")` from `test/helpers.ts`. Only signing in and S3 are replaced: the role is given, and a fake storage answers for uploaded files.
+- `helpers.ts` also creates example data (`createShade`, `createRequest`, `createReport`). The files run one after another because they share the database.
 
 ## Structure
 

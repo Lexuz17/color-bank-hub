@@ -1,131 +1,126 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { Role } from "@color-bank-hub/contracts/rbac";
-import { createApp } from "../src/app.js";
+import { randomUUID } from "node:crypto";
+import { describe, it } from "node:test";
+import { type Role, roles } from "@color-bank-hub/contracts/rbac";
+import { as, assertRefused, createApp, users } from "./helpers.js";
 
-const userWith = (role: Role) => ({
-  id: "00000000-0000-4000-8000-000000000001",
-  email: `${role}@test.invalid`,
-  name: `Test ${role}`,
-  role,
-});
-const app = createApp({ resolveUser: async () => userWith("admin") });
-async function request(path: string, method = "GET", body?: unknown, target = app) {
-  return target.request(path, {
-    method,
-    ...(body === undefined
-      ? {}
-      : {
-          headers: { "content-type": "application/json" },
-          body: typeof body === "string" ? body : JSON.stringify(body),
-        }),
+type Method = "get" | "post" | "patch";
+const id = randomUUID();
+
+describe("app", () => {
+  it("answers the health check without a user", async () => {
+    const response = await createApp({ resolveUser: async () => null }).request("/health");
+    assert.equal(response.status, 200);
   });
-}
-test("health is public and unknown endpoints return structured errors", async () => {
-  const health = await request("/health", "GET", undefined, createApp({ resolveUser: async () => null }));
-  assert.equal(health.status, 200);
-  const missing = await request("/api/missing");
-  assert.equal(missing.status, 404);
-  const body = await missing.json();
-  assert.equal(body.error.code, "NOT_FOUND");
-  assert.equal(body.error.reason, "ROUTE_NOT_FOUND");
-  assert.equal(body.error.requestId, missing.headers.get("x-request-id"));
-  assert.ok(body.error.requestId);
-});
-test("catalog validation rejects bad pagination and IDs before database access", async () => {
-  for (const path of [
-    "/api/shades?page=0",
-    "/api/shades?pageSize=501",
-    "/api/shades?sort=unsafe",
-    "/api/shades/not-a-uuid",
-    "/api/shades?productFormatId=bad",
-    "/api/shades?productFormatItemId=-5",
-  ]) {
-    const response = await request(path);
-    assert.equal(response.status, 422, path);
-    assert.equal((await response.json()).error.code, "VALIDATION_ERROR");
-  }
-});
-test("write endpoints reject malformed JSON and invalid or mass-assignment input", async () => {
-  const malformed = await request("/api/reports", "POST", "{");
-  assert.equal(malformed.status, 400);
-  const { error } = await malformed.json();
-  assert.equal(error.code, "BAD_REQUEST");
-  assert.equal(error.reason, "INVALID_JSON");
-  for (const [path, body] of [
-    ["/api/reports", { description: "short" }],
-    ["/api/prototype-requests", { status: "approved" }],
-    ["/api/data-input/preview", { rows: [] }],
-    ["/api/data-input/commit", { rows: Array(501).fill({}) }],
-  ] as const) {
-    const response = await request(path, "POST", body);
-    assert.equal(response.status, 422, path);
-  }
-});
-test("status and formulation endpoints validate status, composition, and IDs", async () => {
-  const id = "818565f8-bc7f-4c65-bd17-331c2e1d3986";
-  for (const [path, body] of [
-    [`/api/prototype-requests/${id}/status`, { status: "pending" }],
-    [`/api/prototype-requests/${id}/formulation`, {}],
-    [`/api/reports/${id}`, { status: "approved" }],
-    ["/api/data-input/shades/not-uuid", { hex: "#aa6d78" }],
-  ] as const) {
-    assert.equal((await request(path, "PATCH", body)).status, 422, path);
-  }
-});
-test("API routes require a signed-in user", async () => {
-  const anonymous = createApp({ resolveUser: async () => null });
-  for (const path of ["/api/me", "/api/brands", "/api/shades", "/api/reports"]) {
-    const response = await request(path, "GET", undefined, anonymous);
-    assert.equal(response.status, 401, path);
-    assert.equal((await response.json()).error.code, "UNAUTHORIZED");
-  }
-});
-test("write routes enforce the permission matrix before touching the database", async () => {
-  const tsi = createApp({ resolveUser: async () => userWith("tsi") });
-  const pid = createApp({ resolveUser: async () => userWith("pid") });
-  const id = "818565f8-bc7f-4c65-bd17-331c2e1d3986";
-  for (const [target, method, path] of [
-    [tsi, "PATCH", `/api/data-input/shades/${id}`],
-    [tsi, "POST", "/api/data-input/commit"],
-    [pid, "PATCH", `/api/prototype-requests/${id}/status`],
-    [pid, "PATCH", `/api/prototype-requests/${id}/formulation`],
-    [pid, "POST", `/api/prototype-requests/${id}/complete`],
-  ] as const) {
-    const response = await request(path, method, {}, target);
-    assert.equal(response.status, 403, `${method} ${path}`);
+
+  it("answers an unknown endpoint with a structured error", async () => {
+    const response = await createApp({ resolveUser: async () => users.admin }).request("/api/missing");
     const { error } = await response.json();
-    assert.equal(error.code, "FORBIDDEN");
-    assert.equal(error.reason, "MISSING_PERMISSION");
+    assert.equal(response.status, 404);
+    assert.equal(error.reason, "ROUTE_NOT_FOUND");
+    assert.ok(error.requestId);
+    assert.equal(error.requestId, response.headers.get("x-request-id"));
+  });
+
+  it("refuses a body that is not JSON", async () => {
+    const response = await createApp({ resolveUser: async () => users.admin }).request("/api/reports", { method: "POST", body: "{" });
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).error.reason, "INVALID_JSON");
+  });
+
+  it("returns the signed-in user", async () => {
+    const { status, data } = await as(users.tsi).get("/me");
+    assert.equal(status, 200);
+    assert.equal(data.role, "tsi");
+  });
+});
+
+describe("signed out", () => {
+  for (const path of ["/me", "/brands", "/shades", "/mappings", "/reports", "/prototype-requests", "/users"]) {
+    it(`refuses GET ${path}`, async () => {
+      const result = await as(null).get(path);
+      assertRefused(result, 401);
+      assert.equal(result.error?.code, "UNAUTHORIZED");
+    });
   }
 });
-test("/api/me returns the signed-in user", async () => {
-  const response = await request("/api/me");
-  assert.equal(response.status, 200);
-  assert.equal((await response.json()).data.role, "admin");
+
+describe("permissions", () => {
+  // The empty body never saves anything: an allowed role gets past the permission check and is refused for the body instead.
+  const endpoints: [method: Method, path: string, allowed: Role[]][] = [
+    ["post", "/data-input/preview", ["admin", "rnd"]],
+    ["post", "/data-input/commit", ["admin", "rnd"]],
+    ["patch", `/data-input/shades/${id}`, ["admin", "rnd"]],
+    ["get", "/classification-configs?productFormatId=1", ["admin"]],
+    ["post", "/classification-configs", ["admin"]],
+    ["patch", `/classification-configs/${id}/activate`, ["admin"]],
+    ["get", "/users", ["admin"]],
+    ["patch", `/users/${id}`, ["admin"]],
+    ["post", "/reports", ["admin", "rnd", "pid", "tsi"]],
+    ["post", "/prototype-requests", ["admin", "pid", "tsi"]],
+    ["patch", `/prototype-requests/${id}/status`, ["admin", "rnd"]],
+    ["patch", `/prototype-requests/${id}/formulation`, ["admin", "rnd"]],
+    ["post", `/prototype-requests/${id}/complete`, ["admin", "rnd"]],
+  ];
+  for (const [method, path, allowed] of endpoints) {
+    it(`${method.toUpperCase()} ${path.replace(id, ":id").split("?")[0]} is only for ${allowed.join(", ")}`, async () => {
+      for (const role of roles) {
+        const result = await as(users[role])[method](path, method === "get" ? undefined : {});
+        if (allowed.includes(role)) assert.notEqual(result.status, 403, role);
+        else assertRefused(result, 403, "MISSING_PERMISSION");
+      }
+    });
+  }
 });
-test("uploads validate type, size and per-purpose permission", async () => {
-  const tsi = createApp({ resolveUser: async () => userWith("tsi") });
-  const upload = (body: object, target = app) =>
-    request(
-      "/api/uploads",
-      "POST",
-      {
-        purpose: "shade-photo",
-        contentType: "image/webp",
-        size: 1024,
-        ...body,
-      },
-      target,
-    );
 
-  const ok = await upload({});
-  assert.equal(ok.status, 201);
-  const { data } = await ok.json();
-  assert.match(data.key, /^shade-photo\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.webp$/);
+describe("invalid input", () => {
+  const requests: [method: Method, path: string, body?: object][] = [
+    ["get", "/shades?page=0"],
+    ["get", "/shades?pageSize=501"],
+    ["get", "/shades?sort=unsafe"],
+    ["get", "/shades?productFormatId=bad"],
+    ["get", "/shades/not-a-uuid"],
+    ["post", "/reports", { description: "short" }],
+    ["post", "/prototype-requests", { status: "approved" }],
+    ["post", "/data-input/preview", { rows: [] }],
+    ["post", "/data-input/commit", { rows: Array(501).fill({}) }],
+    ["patch", `/prototype-requests/${id}/status`, { status: "pending" }],
+    ["patch", `/prototype-requests/${id}/formulation`, {}],
+    ["patch", `/reports/${id}`, { status: "approved" }],
+    ["patch", "/data-input/shades/not-a-uuid", { hex: "#aa6d78" }],
+  ];
+  for (const [method, path, body] of requests) {
+    const text = body && JSON.stringify(body).slice(0, 40);
+    it(`refuses ${method.toUpperCase()} ${path.replace(id, ":id")}${text ? ` with ${text}` : ""}`, async () => {
+      const result = await as(users.admin)[method](path, body);
+      assertRefused(result, 422);
+      assert.equal(result.error?.code, "VALIDATION_ERROR");
+    });
+  }
+});
 
-  assert.equal((await upload({ contentType: "application/pdf" })).status, 422); // wrong file type
-  assert.equal((await upload({ size: 6 * 1024 ** 2 })).status, 422); // too large
-  assert.equal((await upload({ purpose: "avatar" })).status, 422); // unknown purpose
-  assert.equal((await upload({}, tsi)).status, 403); // no permission
+describe("POST /uploads", () => {
+  const photo = { purpose: "shade-photo", contentType: "image/webp", size: 1024 };
+
+  it("gives a key and an upload link", async () => {
+    const { status, data } = await as(users.rnd).post("/uploads", photo);
+    assert.equal(status, 201);
+    assert.match(data.key, /^shade-photo\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.webp$/);
+    assert.ok(data.uploadUrl);
+  });
+
+  it("lets pid upload a report attachment", async () => {
+    const { status } = await as(users.pid).post("/uploads", { ...photo, purpose: "report-attachment", contentType: "application/pdf" });
+    assert.equal(status, 201);
+  });
+
+  it("refuses a wrong file type, a file that is too large and an unknown purpose", async () => {
+    assertRefused(await as(users.rnd).post("/uploads", { ...photo, contentType: "application/pdf" }), 422, "FILE_REJECTED");
+    assertRefused(await as(users.rnd).post("/uploads", { ...photo, size: 6 * 1024 ** 2 }), 422, "FILE_REJECTED");
+    assertRefused(await as(users.rnd).post("/uploads", { ...photo, purpose: "avatar" }), 422);
+  });
+
+  it("refuses tsi who uploads a shade photo", async () => {
+    assertRefused(await as(users.tsi).post("/uploads", photo), 403, "MISSING_PERMISSION");
+  });
 });

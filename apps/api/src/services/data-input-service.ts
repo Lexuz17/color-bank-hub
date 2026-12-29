@@ -324,8 +324,10 @@ export async function editShade(id: string, { benchmarks, ...input }: ShadePatch
   for (const photoKey of [input.lipPhotoKey, input.swatchPhotoKey]) if (photoKey) await verifyUpload(photoKey, "shade-photo");
 
   const config = await findActiveOrNull(shade.formatItem.id);
+  const values = { ...input, ...(input.hex ? colorValues(input.hex, config) : {}) };
   await db.transaction(async (tx) => {
-    await updateShade(tx, id, { ...input, ...(input.hex ? colorValues(input.hex, config) : {}) });
+    // Benchmarks are stored in another table, so there may be nothing to change on the shade itself.
+    if (Object.keys(values).length > 0) await updateShade(tx, id, values);
     if (benchmarkIds) await replaceBenchmarks(tx, id, benchmarkIds);
   });
   return findShade(id, user.role);

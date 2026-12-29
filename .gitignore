@@ -59,3 +59,6 @@ Thumbs.db
 tmp/
 *.tmp
 *.temp
+
+# Test case list, made from the API tests
+api-test-cases.xlsx
