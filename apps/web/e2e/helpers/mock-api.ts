@@ -487,8 +487,8 @@ export async function setupApiMocks(page: Page, { authenticated = true }: { auth
       });
     }
 
-    // GET /shades/:id, PATCH /shades/:id
-    const shadeIdMatch = pathname.match(/^\/shades\/([^/]+)$/);
+    // GET /shades/:id, PATCH /data-input/shades/:id
+    const shadeIdMatch = pathname.match(/^(?:\/data-input)?\/shades\/([^/]+)$/);
     if (shadeIdMatch) {
       const shadeId = shadeIdMatch[1];
       const found = mockShades.find((s) => s.id === shadeId) || mockShades[0];

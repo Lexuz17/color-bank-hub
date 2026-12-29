@@ -1,7 +1,6 @@
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { apiError } from "@/lib/api-error";
-import type { ComponentProps } from "react";
 export function ApiError({ error, retry }: { error: unknown; retry?: () => void }) {
   return (
     <Alert variant="destructive" role="alert">
@@ -43,13 +42,5 @@ export function ResultsPagination({
         </Button>
       </div>
     </div>
-  );
-}
-export function FieldSelect({ className, ...props }: ComponentProps<"select">) {
-  return (
-    <select
-      className={`h-8 min-w-0 rounded-md border border-input bg-card px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:opacity-50 ${className ?? ""}`}
-      {...props}
-    />
   );
 }

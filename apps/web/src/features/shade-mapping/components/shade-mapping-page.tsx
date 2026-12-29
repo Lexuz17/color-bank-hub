@@ -1,3 +1,5 @@
+import type { ProductFormat } from "@color-bank-hub/contracts/catalog";
+import type { MappingDetail } from "@color-bank-hub/contracts/mapping";
 import type { Shade } from "@color-bank-hub/contracts/shade";
 import { useSearch } from "@tanstack/react-router";
 import { Download, Eye, EyeOff, Info, Maximize, RotateCcw, Save, ZoomIn, ZoomOut } from "lucide-react";
@@ -17,8 +19,8 @@ import { MappingSidebar } from "./mapping-sidebar";
 import { SaveMappingDialog } from "./save-mapping-dialog";
 import { type MapView, ShadeMap, type ShadeMapHandle } from "@/components/shared/shade-map";
 import { useCreateMapping, useUpdateMapping } from "../hooks/mapping-mutations";
-import { useMapping } from "../hooks/mapping-queries";
-import { mapImageWithFooter } from "../utils/map-image";
+import { useMapping } from "@/api/mappings/mapping-queries";
+import { MAP_IMAGE, mapImageWithFooter } from "../utils/map-image";
 import { useSession } from "@/features/auth/hooks/use-session";
 import { formatDateTime, formatFileTimestamp } from "@/lib/date";
 
@@ -41,11 +43,18 @@ function otherItemId(shades: Shade[], itemId: number) {
   return shades.find((shade) => shade.formatItem.id !== itemId)?.formatItem.id ?? null;
 }
 
-// Shades picked in Color Database "Map selected". Read once, then removed so a reload starts empty.
-function takePreselectedShades(): Shade[] {
+/** The category holding a format item, so the sidebar opens on it. */
+function categoryOf(formats: ProductFormat[] | undefined, itemId: number | null) {
+  if (!formats || !itemId) return null;
+  return formats.find((format) => format.items.some((item) => item.id === itemId))?.id ?? null;
+}
+
+// Shades picked in Color Database "Map selected".
+const preselectedKey = "color_bank_preselected_shades";
+
+function readPreselectedShades(): Shade[] {
   try {
-    const cached = sessionStorage.getItem("color_bank_preselected_shades");
-    sessionStorage.removeItem("color_bank_preselected_shades");
+    const cached = sessionStorage.getItem(preselectedKey);
     const parsed: unknown = cached ? JSON.parse(cached) : [];
     return Array.isArray(parsed) ? (parsed as Shade[]) : [];
   } catch {
@@ -53,13 +62,133 @@ function takePreselectedShades(): Shade[] {
   }
 }
 
+/** What the map shows when the page opens. From there only the user changes it. */
+interface StartState {
+  /** The saved map being edited. Without it, Save creates a new map. */
+  mappingId: string | null;
+  itemId: number | null;
+  pairItemId: number | null;
+  shades: Shade[];
+  generated: boolean;
+  name: string;
+  notes: string;
+  viewMode: MapView;
+  axisX: AxisKey;
+  axisY: AxisKey;
+  showPhoto: boolean;
+  hideProductName: boolean;
+}
+
+const blankStart: StartState = {
+  mappingId: null,
+  itemId: null,
+  pairItemId: null,
+  shades: [],
+  generated: false,
+  name: "Shade Map",
+  notes: "",
+  viewMode: "season",
+  axisX: "lchC",
+  axisY: "hslL",
+  showPhoto: false,
+  hideProductName: false,
+};
+
+/** My Mappings: a saved map, as it was saved. */
+function startFromMapping(mapping: MappingDetail): StartState {
+  const start: StartState = {
+    ...blankStart,
+    mappingId: mapping.id,
+    itemId: mapping.productFormatItemId,
+    pairItemId: otherItemId(mapping.shades, mapping.productFormatItemId),
+    shades: mapping.shades,
+    generated: true,
+    name: mapping.name,
+    notes: mapping.notes ?? "",
+    viewMode: mapping.viewMode,
+    showPhoto: mapping.showPhoto,
+    hideProductName: mapping.hideProductName,
+  };
+  // Only maps saved in the custom view have axes.
+  if (mapping.axisX && mapping.axisY) {
+    start.axisX = mapping.axisX as AxisKey;
+    start.axisY = mapping.axisY as AxisKey;
+  }
+  return start;
+}
+
+/** My Mappings: the automatic map of one product's shades. */
+function startFromProduct(shades: Shade[], itemId: number): StartState {
+  const first = shades[0];
+  if (!first) return { ...blankStart, itemId };
+  return { ...blankStart, itemId, shades, generated: true, name: `${first.brand.name} — ${first.formatItem.name}` };
+}
+
+/** Color Database "Map selected", or a plain visit with nothing picked. */
+function startFromSelection(shades: Shade[], routeItemId: number | undefined): StartState {
+  const itemId = routeItemId ?? shades[0]?.formatItem.id ?? null;
+  return {
+    ...blankStart,
+    itemId,
+    pairItemId: itemId ? otherItemId(shades, itemId) : null,
+    shades,
+    generated: shades.length > 0,
+  };
+}
+
+/** Loads what the page opens with, then starts the workspace from it once. */
 export function ShadeMappingPage() {
+  const { mappingId, productId, itemId } = useSearch({ strict: false }) as { itemId?: number; productId?: string; mappingId?: string };
+  // The URL decides how the page opens:
+  // mappingId          = My Mappings, a saved map
+  // productId + itemId = My Mappings, automatic map of one product
+  // neither            = Color Database "Map selected" (shades in sessionStorage), or a plain visit
+  const savedMapping = useMapping(mappingId ?? null);
+  // shortcut: first 100 shades (API page limit), page through them when one product passes 100.
+  const productShades = useShades({ productId, productFormatItemId: itemId, pageSize: 100 }, !mappingId && !!productId && !!itemId);
+  // Read during the first render only; removed after, so a reload starts empty.
+  const [preselected] = useState(readPreselectedShades);
+  useEffect(() => {
+    sessionStorage.removeItem(preselectedKey);
+  }, []);
+
+  const loading = mappingId ? savedMapping : productId && itemId ? productShades : null;
+  if (loading?.isPending) {
+    return (
+      <PageShell section="Shade Mapping" wideSidebar>
+        <LoadingState label="Opening map…" />
+      </PageShell>
+    );
+  }
+  if (loading?.isError) {
+    return (
+      <PageShell section="Shade Mapping" wideSidebar>
+        <div className="p-3">
+          <ApiError error={loading.error} retry={() => void loading.refetch()} />
+        </div>
+      </PageShell>
+    );
+  }
+
+  // The key starts the workspace again when the URL opens another map.
+  if (mappingId && savedMapping.data) {
+    return <ShadeMappingWorkspace key={mappingId} start={startFromMapping(savedMapping.data)} />;
+  }
+  if (productId && itemId && productShades.data) {
+    return <ShadeMappingWorkspace key={`${productId}:${itemId}`} start={startFromProduct(productShades.data.items, itemId)} />;
+  }
+  return <ShadeMappingWorkspace key="selection" start={startFromSelection(preselected, itemId)} />;
+}
+
+function ShadeMappingWorkspace({ start }: { start: StartState }) {
   const formats = useProductFormats();
-  const [categoryId, setCategoryId] = useState<number | null>(null);
-  const [itemId, setItemId] = useState<number | null>(null);
-  const [pairItemId, setPairItemId] = useState<number | null>(null);
-  const [selectedShades, setSelectedShades] = useState(new Map<string, Shade>());
-  const [generated, setGenerated] = useState(false);
+  const [itemId, setItemId] = useState(start.itemId);
+  const [pairItemId, setPairItemId] = useState(start.pairItemId);
+  // The category the user picked; until then, the one holding the start format.
+  const [pickedCategoryId, setPickedCategoryId] = useState<number | null>(null);
+  const categoryId = pickedCategoryId ?? categoryOf(formats.data, itemId);
+  const [selectedShades, setSelectedShades] = useState(() => new Map(start.shades.map((shade) => [shade.id, shade])));
+  const [generated, setGenerated] = useState(start.generated);
   const [activeId, setActiveId] = useState<string | null>(null);
   const shadeDetail = useShade(activeId);
   const activeShade = shadeDetail.data;
@@ -72,95 +201,19 @@ export function ShadeMappingPage() {
   const updateMapping = useUpdateMapping();
   const wheelZoom = useCallback((factor: number) => setZoom((current) => Math.min(maxZoom, Math.max(1, current * factor))), []);
 
-  const [mapName, setMapName] = useState("Shade Map");
-  const [notes, setNotes] = useState("");
+  const [mapName, setMapName] = useState(start.name);
+  const [notes, setNotes] = useState(start.notes);
   const [saveOpen, setSaveOpen] = useState(false);
-  // The saved map being edited. Without it, Save creates a new map.
-  const [mappingId, setMappingId] = useState<string | null>(null);
-  const [viewMode, setViewMode] = useState<MapView>("season");
-  const [axisX, setAxisX] = useState<AxisKey>("lchC");
-  const [axisY, setAxisY] = useState<AxisKey>("hslL");
-  const [showPhoto, setShowPhoto] = useState(false);
+  const [mappingId, setMappingId] = useState(start.mappingId);
+  const [viewMode, setViewMode] = useState(start.viewMode);
+  const [axisX, setAxisX] = useState(start.axisX);
+  const [axisY, setAxisY] = useState(start.axisY);
+  const [showPhoto, setShowPhoto] = useState(start.showPhoto);
   const [showScale, setShowScale] = useState(false);
-  const [hideProductName, setHideProductName] = useState(false);
+  const [hideProductName, setHideProductName] = useState(start.hideProductName);
   const activeConfig = useActiveConfig(generated ? itemId : null);
 
   const session = useSession();
-  const routeSearch = useSearch({ strict: false }) as { itemId?: number; productId?: string; mappingId?: string };
-  // The URL decides how the page opens:
-  // saved     = My Mappings, a saved map (?mappingId)
-  // auto      = My Mappings, automatic map of one product (?productId&itemId)
-  // selection = Color Database "Map selected" (shades in sessionStorage), or a plain visit
-  const openMode = routeSearch.mappingId ? "saved" : routeSearch.productId ? "auto" : "selection";
-  const savedMapping = useMapping(openMode === "saved" ? (routeSearch.mappingId ?? null) : null);
-  // shortcut: first 100 shades (API page limit), page through them when one product passes 100.
-  const brandShades = useShades(
-    { productId: routeSearch.productId, productFormatItemId: routeSearch.itemId, pageSize: 100 },
-    openMode === "auto" && !!routeSearch.itemId,
-  );
-
-  // Fill the starting state once. After that only the user changes it,
-  // so a refetch or another query's cache never overwrites the selection.
-  const opened = useRef(false);
-  useEffect(() => {
-    if (opened.current) return;
-
-    if (openMode === "saved") {
-      const mapping = savedMapping.data;
-      if (!mapping) return; // still loading
-      setMappingId(mapping.id);
-      setItemId(mapping.productFormatItemId);
-      setPairItemId(otherItemId(mapping.shades, mapping.productFormatItemId));
-      setSelectedShades(new Map(mapping.shades.map((shade) => [shade.id, shade])));
-      setMapName(mapping.name);
-      setNotes(mapping.notes ?? "");
-      setViewMode(mapping.viewMode);
-      if (mapping.axisX && mapping.axisY) {
-        setAxisX(mapping.axisX as AxisKey);
-        setAxisY(mapping.axisY as AxisKey);
-      }
-      setShowPhoto(mapping.showPhoto);
-      setHideProductName(mapping.hideProductName);
-      setGenerated(true);
-    }
-
-    if (openMode === "auto") {
-      const shades = brandShades.data?.items;
-      if (!shades) return; // still loading
-      if (routeSearch.itemId) setItemId(routeSearch.itemId);
-      if (shades[0]) {
-        setSelectedShades(new Map(shades.map((shade) => [shade.id, shade])));
-        setMapName(`${shades[0].brand.name} — ${shades[0].formatItem.name}`);
-        setGenerated(true);
-      }
-    }
-
-    if (openMode === "selection") {
-      const preselected = takePreselectedShades();
-      if (preselected.length) {
-        setSelectedShades(new Map(preselected.map((shade) => [shade.id, shade])));
-        setGenerated(true);
-      }
-      const startItemId = routeSearch.itemId ?? preselected[0]?.formatItem.id;
-      if (startItemId) {
-        setItemId(startItemId);
-        setPairItemId(otherItemId(preselected, startItemId));
-      }
-    }
-
-    opened.current = true;
-  }, [openMode, routeSearch.itemId, savedMapping.data, brandShades.data]);
-
-  useEffect(() => {
-    if (itemId && formats.data && !categoryId) {
-      for (const format of formats.data) {
-        if (format.items.some((item) => item.id === itemId)) {
-          setCategoryId(format.id);
-          break;
-        }
-      }
-    }
-  }, [itemId, formats.data, categoryId]);
 
   function changeSelectedShades(next: Map<string, Shade>) {
     setSelectedShades(next);
@@ -192,9 +245,9 @@ export function ShadeMappingPage() {
       });
   }
 
-  function downloadMap() {
+  async function downloadMap() {
     try {
-      const map = mapRef.current?.canvas();
+      const map = await mapRef.current?.canvas(MAP_IMAGE.width, MAP_IMAGE.height, MAP_IMAGE.scale);
       if (!map) return;
       const shades = [...selectedShades.values()];
       const format = formats.data?.find((category) => category.id === categoryId);
@@ -213,6 +266,7 @@ export function ShadeMappingPage() {
           `${shades.length} ${shades.length === 1 ? "shade" : "shades"}`,
           `${brandCount} ${brandCount === 1 ? "brand" : "brands"}`,
           view,
+          zoom > 1 && "Zoomed area",
         ]
           .filter(Boolean)
           .join(" · "),
@@ -273,7 +327,7 @@ export function ShadeMappingPage() {
           />
         ) : (
           <div className="flex h-full flex-col">
-            <h2 className="border-b px-4 py-3 text-[10px] font-medium tracking-wide">PRODUCT DETAIL</h2>
+            <h2 className="border-b px-4 py-3 text-[10px] font-medium tracking-wide">SHADE DETAIL</h2>
             <p className="flex flex-1 flex-col items-center justify-center gap-2 text-xs text-muted-foreground">
               <Info className="size-5" />
               Click a shade on the map
@@ -293,7 +347,7 @@ export function ShadeMappingPage() {
             itemId={itemId}
             pairItemId={pairItemId}
             onCategoryChange={(id) => {
-              setCategoryId(id);
+              setPickedCategoryId(id);
               setItemId(null);
               setPairItemId(null);
             }}
@@ -402,7 +456,7 @@ export function ShadeMappingPage() {
               >
                 <Maximize />
               </Button>
-              <Button size="sm" variant="outline" disabled={!generated} onClick={downloadMap}>
+              <Button size="sm" variant="outline" disabled={!generated} onClick={() => void downloadMap()}>
                 <Download />
                 download
               </Button>

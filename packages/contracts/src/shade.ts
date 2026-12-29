@@ -29,8 +29,24 @@ export const shadeInput = z
   .strict();
 export type ShadeInput = z.infer<typeof shadeInput>;
 
-export const shadePatch = shadeInput
-  .omit({ productId: true })
+export const benchmarkNames = z.object({ brand: name, product: name, shade: name }).strict();
+export type BenchmarkNames = z.infer<typeof benchmarkNames>;
+
+/** A field left out stays as it is, null clears it. */
+export const shadePatch = z
+  .object({
+    name,
+    sku: name.nullable(),
+    hex,
+    ingredientsInci: z.string().trim().min(1).max(20000),
+    mayContain: z.string().trim().max(20000).nullable(),
+    /** Composition and benchmarks: the full list, own shades only. */
+    composition: composition,
+    benchmarks: z.array(benchmarkNames).max(20),
+    lipPhotoKey: z.string().max(500).nullable(),
+    swatchPhotoKey: z.string().max(500).nullable(),
+  })
+  .strict()
   .partial()
   .refine((value) => Object.keys(value).length > 0, "Provide at least one field");
 export type ShadePatch = z.infer<typeof shadePatch>;
@@ -74,12 +90,11 @@ export const shadeQuery = pagination.extend({
   colorFamilies: z.preprocess(splitList, z.array(name).max(20)).optional(),
   valueClasses: z.preprocess(splitList, z.array(name).max(20)).optional(),
   chromaClasses: z.preprocess(splitList, z.array(name).max(20)).optional(),
+  origin: z.enum(["own", "external"]).optional(),
   sort: shadeSort.default("name"),
   direction: z.enum(["asc", "desc"]).default("asc"),
 });
-/** Parsed query on the server (defaults applied). */
 export type ShadeQuery = z.infer<typeof shadeQuery>;
-/** Query params a client may send (everything optional). */
 export type ShadeParams = z.input<typeof shadeQuery>;
 
 export interface ShadeFilterOptions {
@@ -117,28 +132,40 @@ export interface StoredShade {
   lchH: number | null;
   lipPhotoKey: string | null;
   swatchPhotoKey: string | null;
-  /** Signed URLs for display, null without a photo. */
+  /** Signed URLs. */
   lipPhotoUrl: string | null;
   swatchPhotoUrl: string | null;
   ingredientsInci: string | null;
   mayContain: string | null;
-  /** Only returned for own-brand shades. */
+  /** Only for own shades, and for roles with shade:viewComposition. */
   composition?: CompositionItem[] | null;
 }
-/** Another shade linked as a benchmark. */
+
+export const nearestQuery = z.object({
+  hex,
+  productFormatItemId: z.coerce.number().int().positive().optional(),
+});
+export type NearestQuery = z.infer<typeof nearestQuery>;
+
+/** Nearest first. */
+export interface NearestShades {
+  own: Shade[];
+  external: Shade[];
+}
+
 export interface ShadeRef {
   id: string;
   name: string;
   product: string;
   brand: string;
 }
+
 export interface Shade extends StoredShade {
   product: Product;
   brand: Brand;
-  /** Shade endpoints do not send the shade count of the sub-category. */
   formatItem: Omit<FormatItem, "count">;
-  /** External shades this one is benchmarked to. */
+  /** External shades. */
   benchmarkedTo?: ShadeRef[];
-  /** Own shades that use this one as their benchmark. */
+  /** Own shades. */
   benchmarkFor?: ShadeRef[];
 }

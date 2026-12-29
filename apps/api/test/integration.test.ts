@@ -106,7 +106,7 @@ test("PostgreSQL API integration: catalog, imports, reports and prototype lifecy
     assert.equal((await call(`/api/shades?brandId=${own.id}&productFormatItemId=${itemId}`)).data.items.length, 1);
     assert.ok((await call(`/api/shades/${shade.id}`)).data.composition);
     assert.equal("composition" in (await call(`/api/shades/${externalShade.id}`)).data, false);
-    const changed = (await call(`/api/shades/${shade.id}`, "PATCH", { hex: "#ff0000" })).data;
+    const changed = (await call(`/api/data-input/shades/${shade.id}`, "PATCH", { hex: "#ff0000" })).data;
     assert.equal(changed.hslH, 0);
     assert.equal(changed.hslS, 100);
     assert.equal(changed.season, null);
@@ -166,41 +166,49 @@ test("PostgreSQL API integration: catalog, imports, reports and prototype lifecy
       productFormatItemId: itemId,
       brandNameNew: "Test brand",
       productNameNew: "Test tint",
-      shadeNameNew: "Test rose",
       targetHex: "#aa6d78",
+      targetMap: { name: "Test map", viewMode: "season", shadeIds: [shade.id] },
     };
+    await call("/api/prototype-requests", "POST", { ...prototypeBody, targetMap: { ...prototypeBody.targetMap, shadeIds: [randomUUID()] } }, 422);
     const request = (await call("/api/prototype-requests", "POST", prototypeBody, 201)).data;
     ids.requests.push(request.id);
-    assert.ok(request.requesterId);
-    await call(`/api/prototype-requests/${request.id}/status`, "PATCH", { status: "completed" }, 409);
+    assert.equal(request.requester.id, actor.id);
+    assert.equal(request.targetMap.shades[0].id, shade.id);
+    await call(`/api/prototype-requests/${request.id}/complete`, "POST", { resultNotes: "Too early" }, 409);
     await call(`/api/prototype-requests/${request.id}/formulation`, "PATCH", { resultNotes: "Too early" }, 409);
     const approved = (
       await call(`/api/prototype-requests/${request.id}/status`, "PATCH", {
         status: "approved",
       })
     ).data;
-    assert.ok(approved.autoName);
-    assert.ok(approved.sequenceNo);
+    assert.match(approved.autoName, /_.+001$/);
     await call(`/api/prototype-requests/${request.id}/status`, "PATCH", { status: "approved" }, 409);
     await call(`/api/prototype-requests/${request.id}/status`, "PATCH", {
       status: "formulating",
     });
-    await call(`/api/prototype-requests/${request.id}/status`, "PATCH", { status: "completed" }, 422);
     await call(`/api/prototype-requests/${request.id}/formulation`, "PATCH", {
-      resultPhotoUrl: "https://example.com/test-result.png",
       resultNotes: "Test result",
       composition: [{ name: "Red", percentage: 20 }],
     });
+    // No result photo yet: refused, and the notes of this call are not saved.
+    await call(`/api/prototype-requests/${request.id}/complete`, "POST", { resultNotes: "Not saved" }, 422);
+    assert.equal((await call(`/api/prototype-requests/${request.id}`)).data.resultNotes, "Test result");
+    // Photo keys normally pass verifyUpload (S3); set one directly to test the move.
+    await db
+      .update(prototypeRequests)
+      .set({ resultPhotoKeys: ["prototype-result/test.png"] })
+      .where(eq(prototypeRequests.id, request.id));
     assert.equal(
       (
-        await call(`/api/prototype-requests/${request.id}/status`, "PATCH", {
-          status: "completed",
+        await call(`/api/prototype-requests/${request.id}/complete`, "POST", {
+          resultNotes: "Done",
         })
       ).data.status,
       "completed",
     );
     const decline = (await call("/api/prototype-requests", "POST", prototypeBody, 201)).data;
     ids.requests.push(decline.id);
+    await call(`/api/prototype-requests/${decline.id}/status`, "PATCH", { status: "declined" }, 422);
     assert.equal(
       (
         await call(`/api/prototype-requests/${decline.id}/status`, "PATCH", {
@@ -211,7 +219,14 @@ test("PostgreSQL API integration: catalog, imports, reports and prototype lifecy
       "declined",
     );
     await call(`/api/prototype-requests/${decline.id}/status`, "PATCH", { status: "approved" }, 409);
-    assert.equal((await call(`/api/prototype-requests?productFormatItemId=${itemId}`)).data.pagination.total, 2);
+    const benchmarkBody = { ...prototypeBody, type: "benchmark_matching", benchmarkShadeId: shade.id };
+    await call("/api/prototype-requests", "POST", benchmarkBody, 422);
+    const benchmarked = (await call("/api/prototype-requests", "POST", { ...benchmarkBody, benchmarkShadeId: externalShade.id }, 201)).data;
+    ids.requests.push(benchmarked.id);
+    assert.equal(benchmarked.benchmark.id, externalShade.id);
+    assert.equal(benchmarked.targetHex, externalShade.hex);
+    assert.equal((await call(`/api/prototype-requests?productFormatItemId=${itemId}`)).data.pagination.total, 3);
+    assert.equal((await call(`/api/prototype-requests?productFormatItemId=${itemId}&status=closed`)).data.pagination.total, 2);
     await call(`/api/shades/${randomUUID()}`, "GET", undefined, 404);
   } finally {
     // Cleanup only fixture IDs and the test-owned format. Never truncate shared tables.

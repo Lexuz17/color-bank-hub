@@ -1,3 +1,4 @@
+import { searchWords } from "@color-bank-hub/contracts/common";
 import type { MappingCard, MappingDetail, MappingInput, MappingList, MappingQuery } from "@color-bank-hub/contracts/mapping";
 import { fail } from "#api/core/errors.js";
 import * as repository from "#api/repositories/mapping-repository.js";
@@ -148,13 +149,13 @@ export async function listMappings(query: MappingQuery, userId: string): Promise
   });
 
   const allEntries = [...systemEntries, ...mineEntries];
-  const search = query.search?.toLowerCase();
+  const words = searchWords(query.search?.toLowerCase() ?? "");
   const matches = allEntries
     .filter(({ card, brandIds, formatItemId, text }) => {
       if (query.folderId ? card.folderId !== query.folderId : query.library === "mine" && card.kind !== "mine") return false;
       if (query.brandIds && !query.brandIds.some((brandId) => brandIds.includes(brandId))) return false;
       if (query.productFormatItemIds && !query.productFormatItemIds.includes(formatItemId)) return false;
-      return !search || text.toLowerCase().includes(search);
+      return words.every((word) => text.toLowerCase().includes(word));
     })
     .sort((a, b) => b.card.updatedAt.localeCompare(a.card.updatedAt) || a.card.name.localeCompare(b.card.name));
 

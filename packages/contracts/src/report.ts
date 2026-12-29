@@ -28,10 +28,18 @@ export const createReportRequest = z
 export type CreateReportRequest = z.infer<typeof createReportRequest>;
 
 export const listReportsRequest = pagination.extend({
+  /** Without report:resolve, all is treated as mine. */
+  scope: z.enum(["mine", "all"]).default("all"),
   status: reportStatus.optional(),
+  issueType: reportIssueType.optional(),
+  search: z.string().trim().max(100).optional(),
+  priority: priority.optional(),
+  /** Only for scope all. */
+  reporterId: uuid.optional(),
+  reportedFrom: z.iso.date().optional(),
+  reportedTo: z.iso.date().optional(),
 });
 export type ListReportsRequest = z.infer<typeof listReportsRequest>;
-/** What the client sends: page and pageSize may be left out. */
 export type ListReportsParams = z.input<typeof listReportsRequest>;
 
 export const updateReportRequest = z.object({ status: reportStatus, note: z.string().trim().min(1).max(1000).optional() }).strict();
@@ -45,13 +53,13 @@ export interface ReportResponse {
   status: ReportStatus;
   createdAt: string;
   resolvedAt: string | null;
-  /** Resolver note on resolve, or the reason on reject. */
+  /** Written when the report is resolved or rejected. */
   resolutionNote: string | null;
-  /** Reporter note on confirm or reopen. */
+  /** Written by the reporter on confirm or reopen. */
   feedbackNote: string | null;
   closedAt: string | null;
   autoClosed: boolean;
-  /** Only while resolved: when the report closes by itself. */
+  /** When a resolved report closes by itself. */
   reviewDeadline: string | null;
   reporter: { id: string; name: string };
   brand: { id: string; name: string } | null;
@@ -66,7 +74,7 @@ export interface ReportEvent {
   to: ReportStatus;
   note: string | null;
   autoClosed: boolean;
-  /** null when the system did it (automatic close). */
+  /** null for an automatic close. */
   actor: { id: string; name: string } | null;
   createdAt: string;
 }
@@ -75,4 +83,8 @@ export interface ReportDetailResponse extends ReportResponse {
   events: ReportEvent[];
 }
 
-export type ReportListResponse = Page<ReportResponse>;
+export interface ReportListResponse extends Page<ReportResponse> {
+  counts: Record<ReportStatus | "all", number>;
+  issueCounts: { issueType: ReportIssueType; count: number }[];
+  reporters: { id: string; name: string }[];
+}

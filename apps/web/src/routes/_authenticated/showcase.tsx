@@ -119,7 +119,6 @@ function ShowcasePage() {
   const [format, setFormat] = useState("Lip Tint Gloss");
   const [search, setSearch] = useState("");
   const [role, setRole] = useState<Role>("admin");
-  const [profileOpen, setProfileOpen] = useState(false);
   const [workflow, setWorkflow] = useState(2);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [mappingName, setMappingName] = useState("");
@@ -142,7 +141,6 @@ function ShowcasePage() {
       activeSection={activeSection}
       role={role}
       userName="John doe"
-      onProfile={() => setProfileOpen(true)}
       sidebar={
         <ProductFormatSidebar
           value={format}
@@ -649,30 +647,6 @@ function ShowcasePage() {
             >
               <Download />
               Save example
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-      <Dialog open={profileOpen} onOpenChange={setProfileOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Preview identity</DialogTitle>
-            <DialogDescription>John doe · {roleLabels[role]}</DialogDescription>
-          </DialogHeader>
-          <Alert variant="info">
-            <Info />
-            <AlertDescription>
-              This is a local component preview. Change the preview role under Avatars and Status to inspect permission-aware components.
-            </AlertDescription>
-          </Alert>
-          <DialogFooter>
-            <Button
-              onClick={() => {
-                setProfileOpen(false);
-                document.getElementById("identity")?.scrollIntoView({ behavior: "smooth" });
-              }}
-            >
-              View role controls
             </Button>
           </DialogFooter>
         </DialogContent>

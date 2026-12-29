@@ -3,7 +3,8 @@ import { ShadeSwatch, StatusBadge } from "@/components/shared/workspace-componen
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
 import { TableColumnHeader } from "@/components/shared/table-column-header";
-import type { TemplateRow } from "../utils/read-template";
+import { useProductFormats } from "@/api/product-formats/product-format-queries";
+import { columns, type TemplateRow } from "../utils/read-template";
 
 interface Props {
   rows: TemplateRow[];
@@ -15,7 +16,22 @@ const labelVariants = ["warm", "neutral", "cool", "spring", "summer", "autumn", 
 type LabelVariant = (typeof labelVariants)[number];
 const isLabelVariant = (value: string | null | undefined): value is LabelVariant => labelVariants.includes(value as LabelVariant);
 
+// The column names of the template, so an error points at the column to fix.
+const fieldLabels: Record<string, string> = {
+  ...columns,
+  subCategoryCode: "Sub-category",
+  benchmarks: "Benchmark",
+  lipPhotoFile: columns.lipPhoto,
+  swatchPhotoFile: columns.swatchPhoto,
+};
+// A path may point inside a list, e.g. composition.0.name.
+const fieldLabel = (path: string) => fieldLabels[path.split(".")[0]] ?? path;
+
 export function PreviewTable({ rows, preview, errors: errorsByRow, onlyErrors }: Props & { onlyErrors: boolean }) {
+  const formats = useProductFormats();
+  // An unknown code stays as typed, so the user can find it in the file.
+  const subCategoryName = (code: string) =>
+    formats.data?.flatMap((format) => format.items).find((item) => item.code === code.toUpperCase())?.name ?? code;
   const shown = rows.map((row, index) => ({ row, index })).filter(({ index }) => !onlyErrors || errorsByRow[index].length > 0);
 
   return (
@@ -27,8 +43,8 @@ export function PreviewTable({ rows, preview, errors: errorsByRow, onlyErrors }:
             <TableColumnHeader label="Brand" />
             <TableColumnHeader label="Product" />
             <TableColumnHeader label="Shade" />
-            <TableColumnHeader label="Sub" />
-            <TableColumnHeader label="Auto" />
+            <TableColumnHeader label="Sub-category" />
+            <TableColumnHeader label="Calculated colors" />
             <TableColumnHeader label="Result" />
           </TableRow>
         </TableHeader>
@@ -63,7 +79,7 @@ export function PreviewTable({ rows, preview, errors: errorsByRow, onlyErrors }:
                     {row.display.shadeName}
                   </span>
                 </TableCell>
-                <TableCell>{row.display.subCategoryCode}</TableCell>
+                <TableCell>{subCategoryName(row.display.subCategoryCode)}</TableCell>
                 <TableCell>
                   <span className="flex flex-wrap gap-1">
                     {computed?.colorFamily && <Badge variant="secondary">{computed.colorFamily}</Badge>}
@@ -75,12 +91,12 @@ export function PreviewTable({ rows, preview, errors: errorsByRow, onlyErrors }:
                   {checked && errors.length === 0 && <Badge variant="success">Valid</Badge>}
                   {errors.map((error) => (
                     <p key={`${error.path}-${error.reason}-${error.message}`} className="text-destructive">
-                      {error.path ? `${error.path}: ` : ""}
+                      {error.path ? `${fieldLabel(error.path)}: ` : ""}
                       {error.message}
                     </p>
                   ))}
                   {warnings.map((warning) => (
-                    <p key={`${warning.path}-${warning.reason}`} className="text-warning-foreground">
+                    <p key={`${warning.path}-${warning.reason}-${warning.message}`} className="text-warning-foreground">
                       {warning.message}
                     </p>
                   ))}

@@ -1,6 +1,10 @@
 import type { ApiErrorBody } from "@color-bank-hub/contracts/common";
 import { isAxiosError } from "axios";
 
+export function apiErrorReason(error: unknown) {
+  return isAxiosError<ApiErrorBody>(error) ? error.response?.data?.error?.reason : undefined;
+}
+
 export function apiError(error: unknown): string {
   if (isAxiosError<ApiErrorBody>(error)) {
     const details = error.response?.data?.error;

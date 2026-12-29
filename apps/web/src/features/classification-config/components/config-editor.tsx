@@ -8,16 +8,29 @@ import {
   wholeScale,
 } from "@color-bank-hub/contracts/color-classification";
 import { useState } from "react";
+import { useBlocker } from "@tanstack/react-router";
 import { Import } from "lucide-react";
 import { toast } from "sonner";
 import type { MapView } from "@/components/shared/shade-map";
-import { Badge } from "@/components/ui/badge";
+import { PageToolbar } from "@/components/shared/workspace-components";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { formatDateTime } from "@/lib/date";
-import { useActivateConfigVersion, useCreateConfigVersion } from "../hooks/config-version-mutations";
+import { apiError, apiErrorReason } from "@/lib/api-error";
+import { formatDate } from "@/lib/date";
+import { useCreateConfigVersion } from "../hooks/config-version-mutations";
+import { ConfigVersions } from "./config-versions";
 import { ConfigPreview } from "./config-preview";
 import { ImportRulesDialog } from "./import-rules-dialog";
 import { RuleTable } from "./rule-table";
@@ -72,6 +85,32 @@ function formOf(config: ClassificationConfig): ClassificationConfig {
   };
 }
 
+interface Problem {
+  group: keyof ClassificationConfig;
+  /** Position of the rule; absent when the whole group is wrong. */
+  index?: number;
+  message: string;
+}
+
+/** What the API would refuse about the shape of the rules, e.g. a missing label. */
+function shapeProblems(draft: ClassificationConfig): Problem[] {
+  const parsed = classificationConfig.safeParse(draft);
+  if (parsed.success) return [];
+  return parsed.error.issues.map(({ path, message }) => ({
+    group: path[0] as Problem["group"],
+    index: path.find((part) => typeof part === "number"),
+    message: path.at(-1) === "label" ? "Enter a label" : message,
+  }));
+}
+
+/** The rule group an API error is about, or undefined when the error is not about the rules (e.g. the server is down). */
+function ruleErrorGroup(error: unknown) {
+  const reason = apiErrorReason(error);
+  if (reason === "CATCH_ALL_REQUIRED") return "colorFamily";
+  if (reason === "UNKNOWN_FAMILY" || reason === "SUB_OUTSIDE_FAMILY") return "colorSub";
+  return undefined;
+}
+
 interface Props {
   productFormatId: number;
   /** Name of the product format, to say what Save applies to. */
@@ -94,24 +133,56 @@ export function ConfigEditor({ productFormatId, formatName, items, versions, oth
   const [pending, setPending] = useState<ClassificationConfig | null>(null);
   const [importing, setImporting] = useState(false);
   const create = useCreateConfigVersion();
-  const activate = useActivateConfigVersion();
+  // Shape problems appear after the first try to save, then follow every edit.
+  const [triedToSave, setTriedToSave] = useState(false);
   // Rule objects are rebuilt on every edit with the same key order, so comparing their JSON is enough.
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
-  if (!draft || !active) return <p className="text-xs text-muted-foreground">This product format has no rules yet.</p>;
+  // Another format, another page or closing the tab: all of them ask first.
+  const blocker = useBlocker({ shouldBlockFn: () => dirty, enableBeforeUnload: dirty, withResolver: true });
+  if (!draft || !active) return <p className="p-5 text-xs text-muted-foreground">This product format has no rules yet.</p>;
+
+  const problems = triedToSave ? shapeProblems(draft) : [];
+  const refusedGroup = ruleErrorGroup(create.error);
+  if (refusedGroup) problems.push({ group: refusedGroup, message: apiError(create.error) });
+
+  const errorsOf = (group: Problem["group"]) =>
+    new Map(
+      problems.flatMap((problem) => (problem.group === group && problem.index !== undefined ? [[problem.index, problem.message] as const] : [])),
+    );
+
+  function edit(next: ClassificationConfig) {
+    // The API's answer was about the rules before this edit.
+    create.reset();
+    setDraft(next);
+  }
+
+  /** Opens the tab that holds the group, so its message is on screen. */
+  function showGroup(group: Problem["group"]) {
+    const key = group === "colorSub" ? "colorFamily" : group;
+    const tab = groups.find((entry) => entry.key === key)?.tab;
+    if (tab) setView(tab);
+  }
 
   function review() {
-    // Same shape check as the API, so a missing label is caught before the confirmation.
-    const parsed = classificationConfig.safeParse(draft);
-    if (!parsed.success) return toast.error(`${parsed.error.issues[0].path.join(" › ")}: ${parsed.error.issues[0].message}`);
-    setPending(parsed.data);
+    if (!draft) return;
+    setTriedToSave(true);
+    const [first] = shapeProblems(draft);
+    if (first) return showGroup(first.group);
+    setPending(classificationConfig.parse(draft));
   }
 
   function importFrom(config: ClassificationConfig, keys: (keyof ClassificationConfig)[], sourceName: string) {
     if (!draft) return;
     const imported = formOf(config);
-    setDraft({ ...draft, ...Object.fromEntries(keys.map((key) => [key, imported[key]])) });
+    edit({ ...draft, ...Object.fromEntries(keys.map((key) => [key, imported[key]])) });
     setImporting(false);
     toast.success(`Rules imported from ${sourceName}. Check the preview, then save.`);
+  }
+
+  function discard() {
+    create.reset();
+    setTriedToSave(false);
+    setDraft(saved);
   }
 
   function save() {
@@ -123,51 +194,67 @@ export function ConfigEditor({ productFormatId, formatName, items, versions, oth
           setNote("");
           setPending(null);
         },
+        onError: (error) => {
+          const group = ruleErrorGroup(error);
+          if (!group) {
+            toast.error(apiError(error));
+            return;
+          }
+          setPending(null);
+          showGroup(group);
+        },
       },
     );
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center gap-3">
-        <p className="text-xs font-medium">2. Rules to edit</p>
-        <div className="flex">
-          {tabs.map((tab, index) => (
-            <Button
-              key={tab.view}
-              variant={view === tab.view ? "default" : "outline"}
-              aria-pressed={view === tab.view}
-              className={index === 0 ? "rounded-r-none" : index === tabs.length - 1 ? "-ml-px rounded-l-none" : "-ml-px rounded-none"}
-              onClick={() => setView(tab.view)}
-            >
-              {tab.label}
+    <>
+      <div className="sticky top-0 z-20 border-b bg-background">
+        <PageToolbar
+          title={`${formatName} rules`}
+          description={`Version ${active.version} active, saved ${formatDate(active.createdAt)}. Saving re-classifies every ${formatName} shade.`}
+        />
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-2.5">
+          <div className="flex">
+            {tabs.map((tab, index) => (
+              <Button
+                key={tab.view}
+                size="sm"
+                variant={view === tab.view ? "default" : "outline"}
+                aria-pressed={view === tab.view}
+                className={index === 0 ? "rounded-r-none" : index === tabs.length - 1 ? "-ml-px rounded-l-none" : "-ml-px rounded-none"}
+                onClick={() => setView(tab.view)}
+              >
+                {tab.label}
+              </Button>
+            ))}
+          </div>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" disabled={!otherFormats.length} onClick={() => setImporting(true)}>
+              <Import /> Import rules
             </Button>
-          ))}
+          </div>
         </div>
-        <p className="text-[11px] text-muted-foreground">Each tab shows one map and the rules it is drawn from.</p>
-        <Button variant="outline" size="sm" className="ml-auto" disabled={!otherFormats.length} onClick={() => setImporting(true)}>
-          <Import />
-          Import rules
-        </Button>
       </div>
       {importing && <ImportRulesDialog formats={otherFormats} onClose={() => setImporting(false)} onImport={importFrom} />}
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,700px)]">
-        <div className="xl:sticky xl:top-4 xl:self-start">
+      {/* Side by side, so a changed number shows on the map right away. 40rem is what the widest rule table needs. */}
+      <div className="grid gap-5 p-5 xl:grid-cols-[minmax(0,1fr)_40rem]">
+        <div className="xl:sticky xl:top-34 xl:self-start">
           <ConfigPreview items={items} view={view} draft={draft} active={active.config} dirty={dirty} />
         </div>
         <div className="space-y-5">
           {groups
             .filter((group) => group.tab === view)
             .map(({ key, title, hint }) => (
-              <section key={key} className="overflow-x-auto rounded-md border bg-card">
-                <header className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
+              <section key={key} className="overflow-hidden rounded-md border bg-card">
+                <header className="flex items-center justify-between gap-4 border-b px-4 py-2">
                   <div>
                     <h3 className="text-sm font-medium">{title}</h3>
                     <p className="text-[11px] text-muted-foreground">{hint}</p>
                   </div>
-                  <Select value={draft[key].model} onValueChange={(model) => model && setDraft({ ...draft, [key]: { ...draft[key], model } })}>
-                    <SelectTrigger size="sm" className="w-24" aria-label={`${title} color model`}>
+                  <Select value={draft[key].model} onValueChange={(model) => model && edit({ ...draft, [key]: { ...draft[key], model } })}>
+                    <SelectTrigger size="sm" className="w-24 shrink-0" aria-label={`${title} color model`}>
                       <SelectValue>{() => models[draft[key].model]}</SelectValue>
                     </SelectTrigger>
                     <SelectContent>
@@ -179,43 +266,52 @@ export function ConfigEditor({ productFormatId, formatName, items, versions, oth
                     </SelectContent>
                   </Select>
                 </header>
+                <GroupProblems problems={problems} group={key} />
                 <RuleTable
                   title={title}
                   model={draft[key].model}
                   fixed={key === "season" || key === "undertone"}
+                  errors={errorsOf(key)}
                   rules={draft[key].rules}
-                  onChange={(rules) => setDraft({ ...draft, [key]: { ...draft[key], rules } })}
+                  onChange={(rules) => edit({ ...draft, [key]: { ...draft[key], rules } })}
                 />
                 {key === "colorFamily" && (
                   <div className="border-t">
                     <p className="px-4 pt-3 text-[11px] text-muted-foreground">
                       Sub-columns (optional). Read in the color family model. A family without sub rules stays one column.
                     </p>
+                    <GroupProblems problems={problems} group="colorSub" />
                     <RuleTable
                       title="Color sub"
+                      errors={errorsOf("colorSub")}
                       model={draft.colorFamily.model}
                       families={[...new Set(draft.colorFamily.rules.map((rule) => rule.label))]}
                       rules={draft.colorSub ?? []}
-                      onChange={(rules) => setDraft({ ...draft, colorSub: rules as SubRule[] })}
+                      onChange={(rules) => edit({ ...draft, colorSub: rules as SubRule[] })}
                     />
                   </div>
                 )}
               </section>
             ))}
-
-          <p className="text-[11px] text-muted-foreground">
-            Saving applies the rules of all three tabs to <span className="font-medium text-foreground">{formatName}</span> only, and re-classifies
-            its shades. Other product formats keep their own rules.
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button onClick={review} disabled={!dirty}>
-              Save rules for {formatName}
+          {/* End of the form. Sticks to the bottom of the screen while a long list of rules scrolls. */}
+          <div className="sticky bottom-0 z-10 flex items-center justify-end gap-2 border-t bg-background py-3">
+            {dirty && (
+              <span className="mr-auto flex items-center gap-1.5 text-[11px] text-warning-foreground">
+                <span className="size-1.5 rounded-full bg-current" /> Unsaved changes
+              </span>
+            )}
+            <Button variant="outline" disabled={!dirty} onClick={discard}>
+              Discard
             </Button>
-            <Button variant="ghost" disabled={!dirty} onClick={() => setDraft(saved)}>
-              Discard changes
+            <Button onClick={review} disabled={!dirty}>
+              Save rules
             </Button>
           </div>
         </div>
+      </div>
+
+      <div className="px-5 pb-5">
+        <ConfigVersions formatName={formatName} versions={versions} hasUnsavedChanges={dirty} />
       </div>
 
       {/* Saving re-labels every shade of the format, so it is confirmed first. */}
@@ -252,25 +348,31 @@ export function ConfigEditor({ productFormatId, formatName, items, versions, oth
         </DialogContent>
       </Dialog>
 
-      <section className="rounded-md border bg-card">
-        <h3 className="border-b px-4 py-2 text-sm font-medium">Versions</h3>
-        <ul className="divide-y text-xs">
-          {versions.map((version) => (
-            <li key={version.id} className="flex flex-wrap items-center gap-3 px-4 py-2">
-              <span className="font-medium">v{version.version}</span>
-              <span className="text-muted-foreground">{formatDateTime(version.createdAt)}</span>
-              <span className="flex-1 text-muted-foreground">{version.note}</span>
-              {version.isActive ? (
-                <Badge variant="success">Active</Badge>
-              ) : (
-                <Button size="xs" variant="outline" disabled={activate.isPending} onClick={() => activate.mutate(version.id)}>
-                  Activate
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-      </section>
-    </div>
+      <AlertDialog open={blocker.status === "blocked"} onOpenChange={(open) => !open && blocker.reset?.()}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Leave without saving?</AlertDialogTitle>
+            <AlertDialogDescription>Your changes to the {formatName} rules are not saved. Leaving discards them.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep editing</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={() => blocker.proceed?.()}>
+              Discard changes
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
+}
+
+/** Problems of a whole rule group, above its table. Those of one rule are shown in its row. */
+function GroupProblems({ problems, group }: { problems: Problem[]; group: Problem["group"] }) {
+  return problems
+    .filter((problem) => problem.group === group && problem.index === undefined)
+    .map((problem) => (
+      <p key={problem.message} role="alert" className="border-b bg-destructive/5 px-4 py-2 text-[11px] text-destructive">
+        {problem.message}
+      </p>
+    ));
 }

@@ -1,5 +1,5 @@
 import { useId, useState, useEffect, type ReactNode, type ComponentProps } from "react";
-import { Search, X, Upload, Map as MapIcon, Check, LoaderCircle } from "lucide-react";
+import { Search, X, Upload, Map as MapIcon, Check, LoaderCircle, type LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -92,18 +92,21 @@ export function StatusBadge({ status }: { status: keyof typeof badgeTypes }) {
     </Badge>
   );
 }
+
 export function EmptyState({
+  icon: Icon = MapIcon,
   title = "No shade mapped yet.",
   description = "Select SKUs on the left, then click Generate",
   action,
 }: {
+  icon?: LucideIcon;
   title?: string;
   description?: string;
   action?: ReactNode;
 }) {
   return (
-    <div className="flex min-h-40 flex-col items-center justify-center gap-2 p-6 text-center">
-      <MapIcon className="mb-1 size-7 text-muted-foreground/50" />
+    <div className="flex min-h-40 flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
+      <Icon className="mb-1 size-7 text-muted-foreground/50" />
       <p className="text-xs font-medium">{title}</p>
       <p className="max-w-64 text-[11px] text-muted-foreground">{description}</p>
       {action}
@@ -151,11 +154,21 @@ export function WorkflowSteps({
     </ol>
   );
 }
-export function ImageUpload({ label, onFileChange }: { label: string; onFileChange?: (file: File | null) => void }) {
+export function ImageUpload({
+  label,
+  currentUrl,
+  onFileChange,
+}: {
+  label: string;
+  currentUrl?: string | null;
+  onFileChange?: (file: File | null) => void;
+}) {
   const id = useId();
-  const [file, setFile] = useState<File | null>(null);
+  // undefined: nothing changed yet.
+  const [file, setFile] = useState<File | null>();
   const [error, setError] = useState("");
   const [preview, setPreview] = useState("");
+  const shownUrl = preview || (file === undefined ? currentUrl : null);
   useEffect(() => {
     return () => {
       if (preview) URL.revokeObjectURL(preview);
@@ -170,13 +183,14 @@ export function ImageUpload({ label, onFileChange }: { label: string; onFileChan
         htmlFor={id}
         className="relative flex min-h-24 cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-md border border-dashed bg-muted/40 p-3 text-center text-[10px] text-muted-foreground focus-within:ring-2 focus-within:ring-ring/30"
       >
-        {preview ? (
-          <img src={preview} alt={label} className="h-20 w-full object-contain" />
+        {shownUrl ? (
+          <img src={shownUrl} alt={label} className="aspect-4/3 h-24 rounded-md object-cover" />
         ) : (
           <>
             <Upload className="size-5" />
             <span>Choose an image</span>
             <span>PNG, JPEG, WebP · up to 5 MB</span>
+            <span>Landscape 4:3, e.g. 1200 × 900 px</span>
           </>
         )}
         <input
@@ -187,20 +201,21 @@ export function ImageUpload({ label, onFileChange }: { label: string; onFileChan
           aria-invalid={!!error}
           aria-describedby={error ? `${id}-error` : undefined}
           onChange={(event) => {
-            const next = event.target.files?.[0] ?? null;
-            if (next && (!["image/png", "image/jpeg", "image/webp"].includes(next.type) || next.size > 5 * 1024 * 1024)) {
+            const next = event.target.files?.[0];
+            if (!next) return;
+            if (!["image/png", "image/jpeg", "image/webp"].includes(next.type) || next.size > 5 * 1024 * 1024) {
               setError("Choose a PNG, JPEG, or WebP under 5 MB.");
               event.target.value = "";
               return;
             }
             setError("");
             setFile(next);
-            setPreview(next ? URL.createObjectURL(next) : "");
+            setPreview(URL.createObjectURL(next));
             onFileChange?.(next);
           }}
         />
       </label>
-      {file && (
+      {shownUrl && (
         <Button
           variant="ghost"
           size="xs"

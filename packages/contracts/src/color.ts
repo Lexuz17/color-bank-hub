@@ -111,3 +111,19 @@ export function colorMetrics(hex: string) {
 }
 
 export type ColorMetrics = ReturnType<typeof colorMetrics>;
+
+type Lch = Pick<ColorMetrics, "lchL" | "lchC" | "lchH">;
+
+export function colorGap(from: Lch, to: Lch) {
+  const turn = Math.abs(from.lchH - to.lchH);
+  return {
+    hue: Math.min(turn, 360 - turn),
+    lightness: Math.abs(from.lchL - to.lchL),
+    chroma: Math.abs(from.lchC - to.lchC),
+  };
+}
+
+export function colorDistance(target: Lch, other: Lch) {
+  const { hue, lightness } = colorGap(target, other);
+  return target.lchC < 10 ? lightness : hue / 15 + lightness / 8;
+}

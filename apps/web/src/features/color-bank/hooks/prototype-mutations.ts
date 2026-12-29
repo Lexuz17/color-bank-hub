@@ -1,8 +1,8 @@
 import type { FormulationInput, TransitionInput } from "@color-bank-hub/contracts/prototype";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { apiError } from "@/lib/api-error";
-import { createRequest, saveFormulation, transitionRequest } from "../api/prototypes.api";
+import { apiError, apiErrorReason } from "@/lib/api-error";
+import { completeFormulation, createRequest, saveFormulation, transitionRequest } from "../api/prototypes.api";
 
 export function useCreateRequest() {
   const queryClient = useQueryClient();
@@ -19,7 +19,7 @@ export function useCreateRequest() {
 export function useTransitionRequest(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ status, reason }: { status: TransitionInput["status"]; reason?: string }) => transitionRequest(id, status, reason),
+    mutationFn: (body: TransitionInput) => transitionRequest(id, body),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["prototype-requests"] });
       toast.success("Request updated");
@@ -37,5 +37,21 @@ export function useSaveFormulation(id: string) {
       toast.success("Formulation saved");
     },
     onError: (error) => toast.error(apiError(error)),
+  });
+}
+
+export function useCompleteFormulation(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: FormulationInput) => completeFormulation(id, body),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["prototype-requests"] });
+      toast.success("Result uploaded");
+    },
+    onError: (error) => {
+      // The form shows this one under the result photos.
+      if (apiErrorReason(error) === "RESULT_REQUIRED") return;
+      toast.error(apiError(error));
+    },
   });
 }

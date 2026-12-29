@@ -1,16 +1,36 @@
-import { TriangleAlertIcon } from "lucide-react";
-import { ReportForm } from "./report-form";
+import { reportIssueLabels, reportIssueType } from "@color-bank-hub/contracts/report";
+import { SidebarRow, SidebarSection } from "@/components/shared/sidebar-nav";
+import { useCan } from "@/features/auth/hooks/use-can";
+import { type ReportSearch, useReportList } from "../hooks/report-list";
 
-export function ReportSidebar() {
+interface Props {
+  filters: ReportSearch;
+  onChange: (patch: ReportSearch) => void;
+}
+
+export function ReportSidebar({ filters, onChange }: Props) {
+  const canSeeAll = useCan("report:resolve");
+  const reports = useReportList(filters);
+  const isMine = !canSeeAll || filters.scope === "mine";
+
   return (
-    <aside className="shrink-0 border-b lg:w-76 lg:border-r lg:border-b-0">
-      <h2 className="flex h-12 items-center gap-2 border-b px-5 text-sm font-medium">
-        <span className="flex size-6 items-center justify-center rounded-md bg-warning text-warning-foreground">
-          <TriangleAlertIcon className="size-4" />
-        </span>
-        Submit a report
-      </h2>
-      <ReportForm />
-    </aside>
+    <nav aria-label="Reports" className="h-full overflow-y-auto bg-card text-[11px]">
+      <SidebarSection title="REPORTS">
+        {canSeeAll && <SidebarRow label="All reports" active={!isMine} onClick={() => onChange({ scope: undefined })} />}
+        <SidebarRow label="My reports" active={isMine} onClick={() => onChange({ scope: "mine", reporterId: undefined })} />
+      </SidebarSection>
+      <SidebarSection title="ISSUE TYPE">
+        <SidebarRow label="All types" active={!filters.issueType} onClick={() => onChange({ issueType: undefined })} />
+        {reportIssueType.options.map((type) => (
+          <SidebarRow
+            key={type}
+            label={reportIssueLabels[type]}
+            count={reports.data?.issueCounts.find((row) => row.issueType === type)?.count ?? 0}
+            active={filters.issueType === type}
+            onClick={() => onChange({ issueType: type })}
+          />
+        ))}
+      </SidebarSection>
+    </nav>
   );
 }

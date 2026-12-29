@@ -1,5 +1,5 @@
 import { type Role, roleLabels, roles } from "@color-bank-hub/contracts/rbac";
-import type { UserAccount, UserPatch } from "@color-bank-hub/contracts/user";
+import type { UserAccount } from "@color-bank-hub/contracts/user";
 import { useState } from "react";
 import {
   AlertDialog,
@@ -12,108 +12,94 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useSession } from "@/features/auth/hooks/use-session";
 import { useUpdateUser } from "../hooks/user-mutations";
 
-interface Props {
-  user: UserAccount;
-}
-
-function useIsSelf(user: UserAccount) {
-  return useSession().data?.user.id === user.id;
-}
-
-function ConfirmDialog({
-  title,
-  description,
-  onConfirm,
-  onClose,
-}: {
-  title: string;
-  description: string;
-  onConfirm: () => void;
-  onClose: () => void;
-}) {
+function RoleSelect({ label, value, disabled, onChange }: { label: string; value: Role | null; disabled?: boolean; onChange: (role: Role) => void }) {
   return (
-    <AlertDialog open onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{description}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction
-            onClick={() => {
-              onConfirm();
-              onClose();
-            }}
-          >
-            Confirm
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <Select value={value} disabled={disabled} onValueChange={(role) => role && onChange(role as Role)}>
+      <SelectTrigger size="sm" className="w-28" aria-label={label}>
+        <SelectValue>{(role: Role | null) => (role ? roleLabels[role] : "Select role")}</SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        {roles.map((role) => (
+          <SelectItem key={role} value={role}>
+            {roleLabels[role]}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 
-export function RoleSelect({ user }: Props) {
+/** Role of a user. Plain text where it cannot be changed here: your own role, and accounts that get it with the approval. */
+export function RoleCell({ user, isSelf }: { user: UserAccount; isSelf: boolean }) {
   const update = useUpdateUser();
   const [next, setNext] = useState<Role | null>(null);
 
+  if (isSelf || user.status === "pending") return user.role ? roleLabels[user.role] : <span className="text-muted-foreground">Set on approval</span>;
+
   return (
     <>
-      <Select value={user.role} disabled={useIsSelf(user) || update.isPending} onValueChange={(value) => value && setNext(value as Role)}>
-        <SelectTrigger size="sm" aria-label={`Role for ${user.name}`}>
-          <SelectValue>{(value: Role | null) => (value ? roleLabels[value] : "Select role")}</SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          {roles.map((role) => (
-            <SelectItem key={role} value={role}>
-              {roleLabels[role]}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      {next && (
-        <ConfirmDialog
-          title="Change role?"
-          description={`${user.name} will get the ${roleLabels[next]} role. The change is logged.`}
-          onConfirm={() => update.mutate({ id: user.id, changes: { role: next } })}
-          onClose={() => setNext(null)}
-        />
-      )}
+      <RoleSelect label={`Role for ${user.name}`} value={user.role} disabled={update.isPending} onChange={setNext} />
+      <AlertDialog open={next !== null} onOpenChange={(open) => !open && setNext(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Change role?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {user.name} changes from {user.role ? roleLabels[user.role] : "no role"} to {next && roleLabels[next]}.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={update.isPending}
+              onClick={() => next && update.mutate({ id: user.id, changes: { role: next } }, { onSettled: () => setNext(null) })}
+            >
+              Change role
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }
 
-export function ApproveButton({ user }: Props) {
+/** Role and approval in one step: an account cannot be active without a role. */
+export function ApproveButton({ user }: { user: UserAccount }) {
   const update = useUpdateUser();
-  const [confirming, setConfirming] = useState(false);
-  const isSelf = useIsSelf(user);
-
-  if (user.status !== "pending") return <span>-</span>;
-  const changes: UserPatch = { status: "active" };
+  const [isOpen, setIsOpen] = useState(false);
+  const [role, setRole] = useState(user.role);
 
   return (
     <>
-      <Button
-        size="sm"
-        disabled={!user.role || isSelf || update.isPending}
-        title={user.role ? undefined : "Select a role first"}
-        onClick={() => setConfirming(true)}
-      >
+      <Button size="sm" onClick={() => setIsOpen(true)}>
         Approve
       </Button>
-      {confirming && user.role && (
-        <ConfirmDialog
-          title="Approve account?"
-          description={`${user.name} will be activated as ${roleLabels[user.role]}.`}
-          onConfirm={() => update.mutate({ id: user.id, changes })}
-          onClose={() => setConfirming(false)}
-        />
-      )}
+      <Dialog open={isOpen} onOpenChange={(open) => !update.isPending && setIsOpen(open)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Approve {user.name}?</DialogTitle>
+            <DialogDescription>{user.email} can sign in right away with the role you choose.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-1.5 text-xs font-medium">
+            Role
+            <RoleSelect label="Role" value={role} onChange={setRole} />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" disabled={update.isPending} onClick={() => setIsOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={!role || update.isPending}
+              onClick={() => role && update.mutate({ id: user.id, changes: { role, status: "active" } }, { onSuccess: () => setIsOpen(false) })}
+            >
+              {update.isPending ? "Approving…" : "Approve"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

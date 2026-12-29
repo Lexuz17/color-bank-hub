@@ -13,15 +13,16 @@ import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as AuthenticatedClassificationConfigRouteImport } from './routes/_authenticated/classification-config'
-import { Route as AuthenticatedColorBankRouteImport } from './routes/_authenticated/color-bank'
 import { Route as AuthenticatedColorDatabaseRouteImport } from './routes/_authenticated/color-database'
 import { Route as AuthenticatedDataInputRouteImport } from './routes/_authenticated/data-input'
 import { Route as AuthenticatedMyMappingsRouteImport } from './routes/_authenticated/my-mappings'
 import { Route as AuthenticatedShadeMappingRouteImport } from './routes/_authenticated/shade-mapping'
 import { Route as AuthenticatedShowcaseRouteImport } from './routes/_authenticated/showcase'
 import { Route as AuthenticatedUserManagementRouteImport } from './routes/_authenticated/user-management'
-import { Route as AuthenticatedReportIndexRouteImport } from './routes/_authenticated/report.index'
-import { Route as AuthenticatedReportReportIdRouteImport } from './routes/_authenticated/report.$reportId'
+import { Route as AuthenticatedColorBankIndexRouteImport } from './routes/_authenticated/color-bank/index'
+import { Route as AuthenticatedColorBankRequestIdRouteImport } from './routes/_authenticated/color-bank/$requestId'
+import { Route as AuthenticatedReportIndexRouteImport } from './routes/_authenticated/report/index'
+import { Route as AuthenticatedReportReportIdRouteImport } from './routes/_authenticated/report/$reportId'
 
 const AuthenticatedRoute = AuthenticatedRouteImport.update({
   id: '/_authenticated',
@@ -43,11 +44,6 @@ const AuthenticatedClassificationConfigRoute =
     path: '/classification-config',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
-const AuthenticatedColorBankRoute = AuthenticatedColorBankRouteImport.update({
-  id: '/color-bank',
-  path: '/color-bank',
-  getParentRoute: () => AuthenticatedRoute,
-} as any)
 const AuthenticatedColorDatabaseRoute =
   AuthenticatedColorDatabaseRouteImport.update({
     id: '/color-database',
@@ -81,6 +77,18 @@ const AuthenticatedUserManagementRoute =
     path: '/user-management',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedColorBankIndexRoute =
+  AuthenticatedColorBankIndexRouteImport.update({
+    id: '/color-bank/',
+    path: '/color-bank/',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedColorBankRequestIdRoute =
+  AuthenticatedColorBankRequestIdRouteImport.update({
+    id: '/color-bank/$requestId',
+    path: '/color-bank/$requestId',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedReportIndexRoute =
   AuthenticatedReportIndexRouteImport.update({
     id: '/report/',
@@ -98,20 +106,20 @@ export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
   '/login': typeof LoginRoute
   '/classification-config': typeof AuthenticatedClassificationConfigRoute
-  '/color-bank': typeof AuthenticatedColorBankRoute
   '/color-database': typeof AuthenticatedColorDatabaseRoute
   '/data-input': typeof AuthenticatedDataInputRoute
   '/my-mappings': typeof AuthenticatedMyMappingsRoute
   '/shade-mapping': typeof AuthenticatedShadeMappingRoute
   '/showcase': typeof AuthenticatedShowcaseRoute
   '/user-management': typeof AuthenticatedUserManagementRoute
+  '/color-bank/$requestId': typeof AuthenticatedColorBankRequestIdRoute
   '/report/$reportId': typeof AuthenticatedReportReportIdRoute
+  '/color-bank/': typeof AuthenticatedColorBankIndexRoute
   '/report/': typeof AuthenticatedReportIndexRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/classification-config': typeof AuthenticatedClassificationConfigRoute
-  '/color-bank': typeof AuthenticatedColorBankRoute
   '/color-database': typeof AuthenticatedColorDatabaseRoute
   '/data-input': typeof AuthenticatedDataInputRoute
   '/my-mappings': typeof AuthenticatedMyMappingsRoute
@@ -119,7 +127,9 @@ export interface FileRoutesByTo {
   '/showcase': typeof AuthenticatedShowcaseRoute
   '/user-management': typeof AuthenticatedUserManagementRoute
   '/': typeof AuthenticatedIndexRoute
+  '/color-bank/$requestId': typeof AuthenticatedColorBankRequestIdRoute
   '/report/$reportId': typeof AuthenticatedReportReportIdRoute
+  '/color-bank': typeof AuthenticatedColorBankIndexRoute
   '/report': typeof AuthenticatedReportIndexRoute
 }
 export interface FileRoutesById {
@@ -127,7 +137,6 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteWithChildren
   '/login': typeof LoginRoute
   '/_authenticated/classification-config': typeof AuthenticatedClassificationConfigRoute
-  '/_authenticated/color-bank': typeof AuthenticatedColorBankRoute
   '/_authenticated/color-database': typeof AuthenticatedColorDatabaseRoute
   '/_authenticated/data-input': typeof AuthenticatedDataInputRoute
   '/_authenticated/my-mappings': typeof AuthenticatedMyMappingsRoute
@@ -135,7 +144,9 @@ export interface FileRoutesById {
   '/_authenticated/showcase': typeof AuthenticatedShowcaseRoute
   '/_authenticated/user-management': typeof AuthenticatedUserManagementRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
+  '/_authenticated/color-bank/$requestId': typeof AuthenticatedColorBankRequestIdRoute
   '/_authenticated/report/$reportId': typeof AuthenticatedReportReportIdRoute
+  '/_authenticated/color-bank/': typeof AuthenticatedColorBankIndexRoute
   '/_authenticated/report/': typeof AuthenticatedReportIndexRoute
 }
 export interface FileRouteTypes {
@@ -144,20 +155,20 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/classification-config'
-    | '/color-bank'
     | '/color-database'
     | '/data-input'
     | '/my-mappings'
     | '/shade-mapping'
     | '/showcase'
     | '/user-management'
+    | '/color-bank/$requestId'
     | '/report/$reportId'
+    | '/color-bank/'
     | '/report/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
     | '/classification-config'
-    | '/color-bank'
     | '/color-database'
     | '/data-input'
     | '/my-mappings'
@@ -165,14 +176,15 @@ export interface FileRouteTypes {
     | '/showcase'
     | '/user-management'
     | '/'
+    | '/color-bank/$requestId'
     | '/report/$reportId'
+    | '/color-bank'
     | '/report'
   id:
     | '__root__'
     | '/_authenticated'
     | '/login'
     | '/_authenticated/classification-config'
-    | '/_authenticated/color-bank'
     | '/_authenticated/color-database'
     | '/_authenticated/data-input'
     | '/_authenticated/my-mappings'
@@ -180,7 +192,9 @@ export interface FileRouteTypes {
     | '/_authenticated/showcase'
     | '/_authenticated/user-management'
     | '/_authenticated/'
+    | '/_authenticated/color-bank/$requestId'
     | '/_authenticated/report/$reportId'
+    | '/_authenticated/color-bank/'
     | '/_authenticated/report/'
   fileRoutesById: FileRoutesById
 }
@@ -217,13 +231,6 @@ declare module '@tanstack/react-router' {
       path: '/classification-config'
       fullPath: '/classification-config'
       preLoaderRoute: typeof AuthenticatedClassificationConfigRouteImport
-      parentRoute: typeof AuthenticatedRoute
-    }
-    '/_authenticated/color-bank': {
-      id: '/_authenticated/color-bank'
-      path: '/color-bank'
-      fullPath: '/color-bank'
-      preLoaderRoute: typeof AuthenticatedColorBankRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/color-database': {
@@ -268,6 +275,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedUserManagementRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/color-bank/': {
+      id: '/_authenticated/color-bank/'
+      path: '/color-bank'
+      fullPath: '/color-bank/'
+      preLoaderRoute: typeof AuthenticatedColorBankIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/color-bank/$requestId': {
+      id: '/_authenticated/color-bank/$requestId'
+      path: '/color-bank/$requestId'
+      fullPath: '/color-bank/$requestId'
+      preLoaderRoute: typeof AuthenticatedColorBankRequestIdRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/report/': {
       id: '/_authenticated/report/'
       path: '/report'
@@ -287,7 +308,6 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteChildren {
   AuthenticatedClassificationConfigRoute: typeof AuthenticatedClassificationConfigRoute
-  AuthenticatedColorBankRoute: typeof AuthenticatedColorBankRoute
   AuthenticatedColorDatabaseRoute: typeof AuthenticatedColorDatabaseRoute
   AuthenticatedDataInputRoute: typeof AuthenticatedDataInputRoute
   AuthenticatedMyMappingsRoute: typeof AuthenticatedMyMappingsRoute
@@ -295,14 +315,15 @@ interface AuthenticatedRouteChildren {
   AuthenticatedShowcaseRoute: typeof AuthenticatedShowcaseRoute
   AuthenticatedUserManagementRoute: typeof AuthenticatedUserManagementRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
+  AuthenticatedColorBankRequestIdRoute: typeof AuthenticatedColorBankRequestIdRoute
   AuthenticatedReportReportIdRoute: typeof AuthenticatedReportReportIdRoute
+  AuthenticatedColorBankIndexRoute: typeof AuthenticatedColorBankIndexRoute
   AuthenticatedReportIndexRoute: typeof AuthenticatedReportIndexRoute
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedClassificationConfigRoute:
     AuthenticatedClassificationConfigRoute,
-  AuthenticatedColorBankRoute: AuthenticatedColorBankRoute,
   AuthenticatedColorDatabaseRoute: AuthenticatedColorDatabaseRoute,
   AuthenticatedDataInputRoute: AuthenticatedDataInputRoute,
   AuthenticatedMyMappingsRoute: AuthenticatedMyMappingsRoute,
@@ -310,7 +331,9 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedShowcaseRoute: AuthenticatedShowcaseRoute,
   AuthenticatedUserManagementRoute: AuthenticatedUserManagementRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
+  AuthenticatedColorBankRequestIdRoute: AuthenticatedColorBankRequestIdRoute,
   AuthenticatedReportReportIdRoute: AuthenticatedReportReportIdRoute,
+  AuthenticatedColorBankIndexRoute: AuthenticatedColorBankIndexRoute,
   AuthenticatedReportIndexRoute: AuthenticatedReportIndexRoute,
 }
 

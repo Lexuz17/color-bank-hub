@@ -16,6 +16,13 @@ const router = createRouter({
   },
 });
 
+// Gives Link, useSearch and useParams the types of the routes.
+declare module "@tanstack/react-router" {
+  interface Register {
+    router: typeof router;
+  }
+}
+
 const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("#root not found");
 createRoot(rootElement).render(

@@ -16,3 +16,5 @@ export function readComposition(text: string) {
   }
   return items;
 }
+
+export const writeComposition = (items: { name: string; percentage: number }[]) => items.map((item) => `${item.name}: ${item.percentage}`).join("; ");

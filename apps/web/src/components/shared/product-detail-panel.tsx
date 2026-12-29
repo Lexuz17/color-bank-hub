@@ -50,20 +50,23 @@ export function ProductDetailPanel({ shade }: { shade: ShadeProfile }) {
 
   return (
     <div className="text-[11px]">
-      <h2 className="border-b px-4 py-3 text-[10px] font-medium tracking-wide">PRODUCT DETAIL</h2>
-      <section className="space-y-1.5 border-b p-3">
-        <div className="flex items-center justify-between">
-          <strong className="font-medium">{shade.brand}</strong>
-          <code
-            className="rounded-sm px-1.5 py-0.5 text-[10px] font-semibold"
-            style={{ backgroundColor: shade.hex, color: contrastColor(shade.hex) }}
-          >
-            {shade.hex}
-          </code>
+      <h2 className="border-b px-4 py-3 text-[10px] font-medium tracking-wide">SHADE DETAIL</h2>
+      <section className="space-y-3 border-b p-4">
+        <div>
+          <div className="flex items-start justify-between gap-2">
+            <h3 className="min-w-0 text-sm font-medium wrap-break-word">{shade.shade}</h3>
+            <code
+              className="shrink-0 rounded-sm px-1.5 py-0.5 text-[10px] font-semibold"
+              style={{ backgroundColor: shade.hex, color: contrastColor(shade.hex) }}
+            >
+              {shade.hex}
+            </code>
+          </div>
+          <p>
+            {shade.brand} • {shade.product}
+          </p>
+          {shade.format && <p className="text-muted-foreground">{shade.format}</p>}
         </div>
-        <p>
-          {shade.product} • {shade.shade}
-        </p>
         <div className="flex flex-wrap gap-1">
           {shade.undertone && <StatusBadge status={shade.undertone} />}
           {shade.season && <StatusBadge status={shade.season} />}
@@ -79,21 +82,20 @@ export function ProductDetailPanel({ shade }: { shade: ShadeProfile }) {
             <span className="text-muted-foreground">Not classified</span>
           )}
         </div>
-        {shade.format && <p className="text-muted-foreground">{shade.format}</p>}
       </section>
-      <section className="grid grid-cols-2 gap-2 border-b p-3">
+      <section className="grid grid-cols-2 gap-2 border-b p-4">
         {shade.lipPhotoUrl ? (
-          <img src={shade.lipPhotoUrl} alt="Shade on lips" className="aspect-square w-full rounded-md object-cover" />
+          <img src={shade.lipPhotoUrl} alt="Shade on lips" className="aspect-4/3 w-full rounded-md object-cover" />
         ) : (
-          <div className="flex aspect-square flex-col items-center justify-center gap-1 rounded-md bg-muted text-[10px] text-muted-foreground">
+          <div className="flex aspect-4/3 flex-col items-center justify-center gap-1 rounded-md bg-muted text-[10px] text-muted-foreground">
             <ImageIcon className="size-5" />
             No lip photo
           </div>
         )}
         {shade.swatchPhotoUrl ? (
-          <img src={shade.swatchPhotoUrl} alt="Shade swatch" className="aspect-square w-full rounded-md object-cover" />
+          <img src={shade.swatchPhotoUrl} alt="Shade swatch" className="aspect-4/3 w-full rounded-md object-cover" />
         ) : (
-          <div className="flex aspect-square flex-col items-center justify-center gap-1 rounded-md bg-muted text-[10px] text-muted-foreground">
+          <div className="flex aspect-4/3 flex-col items-center justify-center gap-1 rounded-md bg-muted text-[10px] text-muted-foreground">
             <ImageIcon className="size-5" />
             No swatch photo
           </div>
@@ -105,12 +107,8 @@ export function ProductDetailPanel({ shade }: { shade: ShadeProfile }) {
           <Alert variant="info">
             <Info />
             <AlertDescription>
-              {shade.benchmarkedTo?.map((name) => (
-                <p key={name}>Benchmarked to: {name}</p>
-              ))}
-              {shade.benchmarkFor?.map((name) => (
-                <p key={name}>Benchmark for: {name}</p>
-              ))}
+              {!!shade.benchmarkedTo?.length && <p>Benchmarked to: {shade.benchmarkedTo.join(", ")}</p>}
+              {!!shade.benchmarkFor?.length && <p>Benchmark for: {shade.benchmarkFor.join(", ")}</p>}
             </AlertDescription>
           </Alert>
         </section>
@@ -153,7 +151,7 @@ export function ProductDetailPanel({ shade }: { shade: ShadeProfile }) {
       )}
 
       {(shade.similarShades || shade.similarLoading) && (
-        <section className="space-y-2 border-b p-3">
+        <section className="space-y-2 border-b p-4">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-[10px] font-medium tracking-wide text-muted-foreground">SIMILAR SHADES (BY COLOR)</h3>
             <div className="flex shrink-0 items-center gap-1">
@@ -197,10 +195,10 @@ export function ProductDetailPanel({ shade }: { shade: ShadeProfile }) {
                   <img
                     src={similar.lipPhotoUrl}
                     alt={`${similar.brand} ${similar.product} ${similar.shade}`}
-                    className="aspect-[4/3] w-full object-cover"
+                    className="aspect-4/3 w-full object-cover"
                   />
                 ) : (
-                  <div role="img" aria-label={`Swatch ${similar.hex}`} className="aspect-[4/3] w-full" style={{ backgroundColor: similar.hex }} />
+                  <div role="img" aria-label={`Swatch ${similar.hex}`} className="aspect-4/3 w-full" style={{ backgroundColor: similar.hex }} />
                 )}
                 <div className="space-y-0.5 p-2 text-[11px] leading-tight">
                   <p className="truncate text-muted-foreground">{similar.brand}</p>

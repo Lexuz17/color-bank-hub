@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { can, type Permission, type Role, roleLabels } from "@color-bank-hub/contracts/rbac";
-import { Menu, ChevronDown, Home, LogOut, Palette, type LucideIcon } from "lucide-react";
+import { Menu, ChevronDown, Home, LogOut, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -58,13 +58,11 @@ export function AppHeader({
   role,
   userName,
   onOpenSidebar,
-  onProfile,
 }: {
   activeSection: AppSection | null;
   role: Role | null;
   userName: string;
   onOpenSidebar?: () => void;
-  onProfile: () => void;
 }) {
   const logout = useSignOut();
   const items = navItems.filter((item) => !("permission" in item) || can(role, item.permission));
@@ -131,10 +129,6 @@ export function AppHeader({
               <p className="px-2 pb-2 text-[11px] text-muted-foreground">{roleLabel}</p>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={onProfile}>
-              <Palette />
-              Preview identity & permissions
-            </DropdownMenuItem>
             <DropdownMenuItem variant="destructive" disabled={logout.isPending} onClick={() => logout.mutate()}>
               <LogOut />
               {logout.isPending ? "Logging out…" : "Log out"}

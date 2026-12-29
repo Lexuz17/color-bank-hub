@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { useDeleteMapping } from "../hooks/mapping-mutations";
-import { useMappings } from "../hooks/mapping-queries";
+import { useMappings } from "@/api/mappings/mapping-queries";
 import { MappingCard } from "./mapping-card";
 import { type MappingFilters, MappingLibrarySidebar } from "./mapping-library-sidebar";
 

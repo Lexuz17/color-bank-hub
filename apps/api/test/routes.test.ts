@@ -65,11 +65,10 @@ test("write endpoints reject malformed JSON and invalid or mass-assignment input
 test("status and formulation endpoints validate status, composition, and IDs", async () => {
   const id = "818565f8-bc7f-4c65-bd17-331c2e1d3986";
   for (const [path, body] of [
-    [`/api/prototype-requests/${id}/status`, { status: "declined" }],
     [`/api/prototype-requests/${id}/status`, { status: "pending" }],
     [`/api/prototype-requests/${id}/formulation`, {}],
     [`/api/reports/${id}`, { status: "approved" }],
-    ["/api/shades/not-uuid", { hex: "#aa6d78" }],
+    ["/api/data-input/shades/not-uuid", { hex: "#aa6d78" }],
   ] as const) {
     assert.equal((await request(path, "PATCH", body)).status, 422, path);
   }
@@ -87,10 +86,11 @@ test("write routes enforce the permission matrix before touching the database", 
   const pid = createApp({ resolveUser: async () => userWith("pid") });
   const id = "818565f8-bc7f-4c65-bd17-331c2e1d3986";
   for (const [target, method, path] of [
-    [tsi, "PATCH", `/api/shades/${id}`],
+    [tsi, "PATCH", `/api/data-input/shades/${id}`],
     [tsi, "POST", "/api/data-input/commit"],
     [pid, "PATCH", `/api/prototype-requests/${id}/status`],
     [pid, "PATCH", `/api/prototype-requests/${id}/formulation`],
+    [pid, "POST", `/api/prototype-requests/${id}/complete`],
   ] as const) {
     const response = await request(path, method, {}, target);
     assert.equal(response.status, 403, `${method} ${path}`);

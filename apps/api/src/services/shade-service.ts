@@ -1,30 +1,33 @@
 import { benchmarkAllowedWith } from "@color-bank-hub/contracts/catalog";
+import { colorMetrics } from "@color-bank-hub/contracts/color";
 import { can, type Role } from "@color-bank-hub/contracts/rbac";
-import type { ShadeInput, ShadePatch, ShadeQuery } from "@color-bank-hub/contracts/shade";
+import type { NearestQuery, ShadeQuery } from "@color-bank-hub/contracts/shade";
+import { fail } from "#api/core/errors.js";
 import type { Executor } from "#api/lib/db.js";
 import * as repository from "#api/repositories/shade-repository.js";
-import { getFileUrl, verifyUpload } from "#api/services/upload-service.js";
+import { getFileUrl } from "#api/services/upload-service.js";
 
-/** Field-level RBAC: strip composition for roles that may not see it. */
-function visibleShade<T extends { composition?: unknown }>(shade: T, role: Role) {
-  if (can(role, "shade:viewComposition")) return shade;
+/** Composition is confidential and exists only for our own shades. */
+function visibleShade<T extends { composition: unknown; brand: { isOwn: boolean } }>(shade: T, role: Role) {
+  if (shade.brand.isOwn && can(role, "shade:viewComposition")) return shade;
   const { composition: _composition, ...rest } = shade;
   return rest;
 }
 
+async function existingShade(id: string) {
+  const shade = await repository.findShade(id);
+  if (!shade) fail("NOT_FOUND", "Shade not found", "SHADE_NOT_FOUND");
+  return shade;
+}
+
 type PhotoKeys = { lipPhotoKey: string | null; swatchPhotoKey: string | null };
 
-/** Shades store object keys; clients get signed URLs. */
 async function withPhotoUrls<T extends PhotoKeys>(shade: T) {
   return {
     ...shade,
     lipPhotoUrl: await getFileUrl(shade.lipPhotoKey),
     swatchPhotoUrl: await getFileUrl(shade.swatchPhotoKey),
   };
-}
-
-async function verifyPhotos(input: Partial<ShadeInput>) {
-  for (const key of [input.lipPhotoKey, input.swatchPhotoKey]) if (key) await verifyUpload(key, "shade-photo");
 }
 
 export async function listShades(query: ShadeQuery) {
@@ -39,17 +42,25 @@ export async function listShadesByIds(ids: string[]) {
 }
 
 export async function findShade(id: string, role: Role) {
-  return withPhotoUrls(visibleShade(await repository.findShade(id), role));
+  return withPhotoUrls(visibleShade(await existingShade(id), role));
 }
 
-/** Candidates come from the sub-categories this shade may be benchmarked with, other products only. */
 export async function findSimilarShades(id: string) {
-  const shade = await repository.findShade(id);
+  const shade = await existingShade(id);
   const { lchL, lchC, lchH } = shade;
   if (lchL === null || lchC === null || lchH === null) return [];
   const codes = benchmarkAllowedWith[shade.formatItem.code] ?? [shade.formatItem.code];
   const similar = await repository.findSimilarShades({ productId: shade.productId, codes, lchL, lchC, lchH });
   return Promise.all(similar.map(withPhotoUrls));
+}
+
+export async function findNearestShades({ hex, productFormatItemId }: NearestQuery) {
+  const target = colorMetrics(hex);
+  const [own, external] = await Promise.all([
+    repository.findNearestShades(target, { isOwn: true, productFormatItemId }),
+    repository.findNearestShades(target, { isOwn: false, productFormatItemId }),
+  ]);
+  return { own: await Promise.all(own.map(withPhotoUrls)), external: await Promise.all(external.map(withPhotoUrls)) };
 }
 
 export const findShadesForImport = (input: { productIds: string[]; names: string[]; skus: string[] }) => repository.findShadesForImport(input);
@@ -58,17 +69,12 @@ export const findBenchmarkCandidates = (names: string[]) => repository.findBench
 export const createClassifiedShade = repository.createClassifiedShade;
 export const createBenchmarks = repository.createBenchmarks;
 
-export async function updateShade(id: string, input: ShadePatch, role: Role) {
-  await verifyPhotos(input);
-  return withPhotoUrls(visibleShade(await repository.updateShade(id, input), role));
-}
+export const updateShade = repository.updateShade;
+export const replaceBenchmarks = repository.replaceBenchmarks;
 
-/**
- * Stores new classification labels for every shade of a category. The caller owns the transaction and passes the
- * classifier, so this module never reads the classification config.
- */
 export const countShadesInFormatItem = (ids: string[], productFormatItemId: number) => repository.countInFormatItem(ids, productFormatItemId);
 
+/** The caller passes the classifier: this module must not import classification-config, which imports this one. */
 export async function updateShadeLabels(
   tx: Executor,
   productFormatId: number,

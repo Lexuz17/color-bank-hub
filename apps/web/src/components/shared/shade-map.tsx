@@ -3,7 +3,7 @@ import { type ClassificationConfig, classifyColor } from "@color-bank-hub/contra
 import type { Shade } from "@color-bank-hub/contracts/shade";
 import { PieChart, ScatterChart } from "echarts/charts";
 import { AriaComponent, GridComponent, MarkAreaComponent, MarkLineComponent, PolarComponent, TooltipComponent } from "echarts/components";
-import { type EChartsCoreOption, type EChartsType, init, use as register } from "echarts/core";
+import { type EChartsCoreOption, type EChartsType, init, setPlatformAPI, use as register } from "echarts/core";
 import { LabelLayout } from "echarts/features";
 import { CanvasRenderer } from "echarts/renderers";
 import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
@@ -23,11 +23,55 @@ register([
   CanvasRenderer,
 ]);
 
+/** 4:3, the shape of every shade photo in the app. */
+const PHOTO = [80, 60];
+const PHOTO_PIXELS = { width: PHOTO[0] * 6, height: PHOTO[1] * 6 };
+
+/** Keeps the middle of the photo: ECharts would squeeze a photo of another shape into the frame. */
+function cropPhoto(photo: HTMLImageElement, frame: HTMLCanvasElement) {
+  frame.width = PHOTO_PIXELS.width;
+  frame.height = PHOTO_PIXELS.height;
+  const scale = Math.max(frame.width / photo.naturalWidth, frame.height / photo.naturalHeight);
+  const width = photo.naturalWidth * scale;
+  const height = photo.naturalHeight * scale;
+  const context = frame.getContext("2d");
+  if (!context) return;
+  context.imageSmoothingQuality = "high";
+  context.drawImage(photo, (frame.width - width) / 2, (frame.height - height) / 2, width, height);
+}
+
+/**
+ * The browser refuses to download a map with photos it may not read, so permission is asked first (crossOrigin).
+ * Without it the photo still shows on screen, only the download fails. ECharts reads the frame from `this`.
+ */
+function loadPhoto(src: string, onLoad: () => void, onError: () => void) {
+  const frame = document.createElement("canvas");
+  frame.width = 0;
+  const photo = new Image();
+  photo.crossOrigin = "anonymous";
+  photo.onload = () => {
+    cropPhoto(photo, frame);
+    onLoad.call(frame);
+  };
+  photo.onerror = () => {
+    photo.onerror = () => onError.call(frame);
+    photo.removeAttribute("crossorigin");
+    photo.src = src;
+  };
+  photo.src = src;
+  return frame;
+}
+// ECharts types this as an image, but it draws a canvas the same way.
+setPlatformAPI({ loadImage: (...args) => loadPhoto(...args) as unknown as HTMLImageElement });
+
 export type MapView = "season" | "color_family" | "hue_circle" | "custom";
 
 export interface ShadeMapHandle {
-  /** The map drawn on a canvas at 2x, without the selection ring; when zoomed, only the part on screen. Null before the chart exists. */
-  canvas: () => HTMLCanvasElement | null;
+  /**
+   * The map drawn again at this size (CSS px, times the scale) whatever the screen, without the selection ring.
+   * When zoomed, only the part on screen. Null before the chart exists.
+   */
+  canvas: (width: number, height: number, scale: number) => Promise<HTMLCanvasElement | null>;
 }
 
 interface Props {
@@ -44,14 +88,17 @@ interface Props {
   /** Active cut-offs of the category; without it the map has no background. */
   config?: ClassificationConfig;
   showPhoto: boolean;
-  /** Numbers on the axes of the season and color family maps, so distances can be read. */
   showScale: boolean;
   hideProductName: boolean;
   activeId: string | null;
   onOpen: (id: string) => void;
-  /** Small dots without names, for a map shown as a preview. Hover still names a shade. */
+  /** Small dots without names, for a preview. */
   compact?: boolean;
+  /** A color that is not a shade yet (a prototype request). */
+  target?: { hex: string };
 }
+
+const TARGET_ID = "target";
 
 const SEASON_TINTS: Record<string, string> = {
   spring: "--spring",
@@ -68,13 +115,108 @@ const SIDES = [
   ["WARM", "right-1.5 top-1/2 -translate-y-1/2 rotate-90"],
 ];
 const CIRCLE_RADIUS = "72%";
+const CIRCLE_DOT = 24;
+const NAME_SIDES = ["bottom", "top", "right", "left"] as const;
 
-/** Hover card. Built as DOM nodes so shade names are never parsed as HTML. */
+const circleRadius = (size: { width: number; height: number }) => (Math.min(size.width, size.height) / 2) * (Number.parseFloat(CIRCLE_RADIUS) / 100);
+
+/** The first side of each dot where its name covers no other dot. A dot without a free side gets no name until zooming in. */
+function sidesForNames(
+  dots: { shade: Shade; values: { lchH: number; lchC: number } }[],
+  pixelsPerChroma: number,
+  dot: { width: number; height: number },
+  activeId: string | null,
+) {
+  const spots = dots.map(({ shade, values }) => {
+    const angle = (values.lchH * Math.PI) / 180;
+    const distance = values.lchC * pixelsPerChroma;
+    return { shade, x: Math.sin(angle) * distance, y: -Math.cos(angle) * distance };
+  });
+  const sides = new Map<string, (typeof NAME_SIDES)[number]>();
+  for (const { shade, x, y } of spots) {
+    // About 6px per letter at 10px, in a line of 14px, 5px away from the dot.
+    const halfWidth = shade.name.length * 3;
+    const centers = {
+      bottom: [x, y + dot.height / 2 + 12],
+      top: [x, y - dot.height / 2 - 12],
+      right: [x + dot.width / 2 + 5 + halfWidth, y],
+      left: [x - dot.width / 2 - 5 - halfWidth, y],
+    };
+    const isFree = (side: (typeof NAME_SIDES)[number]) => {
+      const [nameX, nameY] = centers[side];
+      return spots.every(
+        (other) =>
+          other.shade.id === shade.id || Math.abs(other.x - nameX) > halfWidth + dot.width / 2 || Math.abs(other.y - nameY) > 7 + dot.height / 2,
+      );
+    };
+    const side = NAME_SIDES.find(isFree) ?? (shade.id === activeId ? "bottom" : undefined);
+    if (side) sides.set(shade.id, side);
+  }
+  return sides;
+}
+
+/** The option of a `full` size map, moved so that a smaller canvas shows the part that starts at x, y. */
+function windowOf(option: EChartsCoreOption, full: { width: number; height: number }, x: number, y: number): EChartsCoreOption {
+  if (option.polar) {
+    const center = [full.width / 2 - x, full.height / 2 - y];
+    const radius = circleRadius(full);
+    const series = option.series as { type: string }[];
+    return {
+      ...option,
+      polar: { center, radius },
+      series: series.map((entry) => (entry.type === "pie" ? { ...entry, center, radius: [0, radius], avoidLabelOverlap: false } : entry)),
+    };
+  }
+  const { left, right, top, bottom } = option.grid as { left: number; right: number; top: number; bottom: number };
+  return {
+    ...option,
+    // outerBoundsMode: by default ECharts shrinks a grid that is larger than the canvas until it fits.
+    grid: { left: left - x, top: top - y, width: full.width - left - right, height: full.height - top - bottom, outerBoundsMode: "none" },
+  };
+}
+
+/** On screen the sides are page text over the chart (SIDES), so a downloaded map needs them drawn. */
+function drawSides(image: HTMLCanvasElement, size: { width: number; height: number; scale: number }, color: string, fontFamily: string) {
+  const context = image.getContext("2d");
+  if (!context) return;
+  const { width, height, scale } = size;
+  const write = (text: string, x: number, y: number, angle: number) => {
+    context.setTransform(scale, 0, 0, scale, x * scale, y * scale);
+    context.rotate(angle);
+    context.fillText(text, 0, 0);
+  };
+  context.save();
+  context.fillStyle = color;
+  context.font = `500 10px ${fontFamily}`;
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  write("LIGHT", width / 2, 14, 0);
+  write("DEEP", width / 2, height - 14, 0);
+  write("COOL", 14, height / 2, -Math.PI / 2);
+  write("WARM", width - 14, height / 2, Math.PI / 2);
+  context.restore();
+}
+
+function photosLoaded(urls: string[]) {
+  return Promise.all(urls.map((url) => new Promise<void>((resolve) => loadPhoto(url, resolve, resolve))));
+}
+
+function noPhotoImage(style: CSSStyleDeclaration) {
+  const token = (name: string) => style.getPropertyValue(name).trim();
+  const [width, height] = PHOTO;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width * 3}" height="${height * 3}" viewBox="0 0 ${width} ${height}">
+    <rect x="0.5" y="0.5" width="${width - 1}" height="${height - 1}" rx="4" fill="${token("--muted")}" stroke="${token("--border")}"/>
+    <text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="10" fill="${token("--muted-foreground")}">No photo</text>
+  </svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+/** Built as DOM nodes so shade names are never parsed as HTML. */
 function tooltipOf(shade: Shade, numbers: string) {
   const card = document.createElement("div");
   card.style.cssText = "display:flex;gap:8px;align-items:center;font-size:11px";
   const picture = document.createElement(shade.lipPhotoUrl ? "img" : "span");
-  picture.style.cssText = `width:40px;height:40px;border-radius:4px;object-fit:cover;flex:none;background:${shade.hex}`;
+  picture.style.cssText = `width:48px;height:36px;border-radius:4px;object-fit:cover;flex:none;background:${shade.hex}`;
   if (picture instanceof HTMLImageElement && shade.lipPhotoUrl) picture.src = shade.lipPhotoUrl;
   const text = document.createElement("div");
   const capital = (value: string) => value[0].toUpperCase() + value.slice(1);
@@ -92,8 +234,13 @@ function tooltipOf(shade: Shade, numbers: string) {
   };
   const brand = document.createElement("b");
   brand.textContent = shade.brand.name;
-  row(shade.formatItem.name);
-  row(brand, ` • ${shade.product.name} • ${shade.name}`);
+  if (shade.id === TARGET_ID) {
+    brand.textContent = "Target";
+    row(brand, ` • ${shade.hex}`);
+  } else {
+    row(shade.formatItem.name);
+    row(brand, ` • ${shade.product.name} • ${shade.name}`);
+  }
   if (profile.some(Boolean)) row(profile.filter(Boolean).join(" | "));
   if (numbers) row(numbers);
   card.append(picture, text);
@@ -115,12 +262,12 @@ export function ShadeMap({
   activeId,
   onOpen,
   compact,
+  target,
 }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const chart = useRef<EChartsType>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const readout = useRef<HTMLSpanElement>(null);
-  // Where the mouse was when the wheel zoomed.
   const anchor = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
 
   useEffect(() => {
@@ -146,10 +293,10 @@ export function ShadeMap({
       const x = event.clientX - rect.left;
       const y = event.clientY - rect.top;
       anchor.current = { x, y, left: (area.scrollLeft + x) / area.scrollWidth, top: (area.scrollTop + y) / area.scrollHeight };
-      // Follows how far the wheel moved: about 10% per mouse notch, and a trackpad's many small events add up the same.
+      // About 10% per mouse notch; a trackpad's many small events add up the same.
       onWheelZoom(Math.exp(-event.deltaY * 0.001));
     };
-    // Drag moves a zoomed map. Not ECharts' own zoom: it drops a region line as soon as one of its ends leaves the view.
+    // Not ECharts' own zoom: it drops a region line as soon as one of its ends leaves the view.
     let last: { x: number; y: number } | null = null;
     const onDown = (event: PointerEvent) => {
       if (event.button === 0) last = { x: event.clientX, y: event.clientY };
@@ -175,7 +322,7 @@ export function ShadeMap({
     };
   }, [onWheelZoom]);
 
-  // After a wheel zoom resized the canvas: keep the point under the mouse where it was.
+  // Keeps the point under the mouse in place after a zoom.
   useLayoutEffect(() => {
     const area = scroller.current;
     const point = anchor.current;
@@ -186,60 +333,54 @@ export function ShadeMap({
   }, [zoom]);
 
   useImperativeHandle(ref, () => ({
-    canvas: () => {
-      const instance = chart.current;
-      if (!instance) return null;
-      const background = box.current ? getComputedStyle(box.current).getPropertyValue("--card").trim() : "#fff";
-      const option = instance.getOption() as {
-        series?: { data?: { id?: string; itemStyle?: Record<string, unknown> }[] }[];
-      };
-      const series = option.series ?? [];
-      const exportSeries = series.map((entry) => ({
-        data: entry.data?.map((item) =>
-          item.id === activeId ? { ...item, itemStyle: { ...item.itemStyle, borderColor: background, borderWidth: 1 } } : item,
-        ),
-      }));
-
-      // Keep the selected ring in the interactive map, but omit it from the downloaded image.
-      instance.setOption({ series: exportSeries } as EChartsCoreOption);
+    canvas: async (width, height, scale) => {
+      const element = box.current;
+      const area = scroller.current;
+      if (!element || !area) return null;
+      // The whole zoomed map would pass the browser's canvas limit, so only the part on screen is drawn.
+      const full = { width: width * zoom, height: height * zoom };
+      const x = (area.scrollLeft / area.scrollWidth) * full.width;
+      const y = (area.scrollTop / area.scrollHeight) * full.height;
+      const instance = init(document.createElement("div"), null, { width, height });
       try {
-        const full = instance.getRenderedCanvas({ pixelRatio: 2, backgroundColor: background });
-        const area = scroller.current;
-        if (!area || zoom <= 1) return full;
-        // Zoomed in: keep only the part on screen, so the image looks like what the user sees.
-        const ratio = full.width / area.scrollWidth;
-        const visible = document.createElement("canvas");
-        visible.width = Math.round(area.clientWidth * ratio);
-        visible.height = Math.round(area.clientHeight * ratio);
-        visible
-          .getContext("2d")
-          ?.drawImage(full, area.scrollLeft * ratio, area.scrollTop * ratio, visible.width, visible.height, 0, 0, visible.width, visible.height);
-        return visible;
+        instance.setOption(windowOf(buildOption(element, full, false), full, x, y));
+        if (showPhoto) await photosLoaded(shades.map((shade) => shade.lipPhotoUrl ?? noPhotoImage(getComputedStyle(element))));
+        const style = getComputedStyle(element);
+        const image = instance.getRenderedCanvas({ pixelRatio: scale, backgroundColor: style.getPropertyValue("--card").trim() });
+        if (view === "season") drawSides(image, { width, height, scale }, style.getPropertyValue("--muted-foreground").trim(), style.fontFamily);
+        return image;
       } finally {
-        instance.setOption({ series: series.map((entry) => ({ data: entry.data })) } as EChartsCoreOption);
+        instance.dispose();
       }
     },
   }));
 
-  // Runs after every render: the option is cheap to build and ECharts diffs it.
-  useEffect(() => {
-    const instance = chart.current;
-    const element = box.current;
-    if (!instance || !element) return;
+  function buildOption(element: HTMLElement, size: { width: number; height: number }, showSelection: boolean) {
     // The canvas cannot read CSS variables, so theme tokens are resolved here.
     const style = getComputedStyle(element);
     const token = (name: string) => style.getPropertyValue(name).trim();
     const muted = token("--muted-foreground");
     const foreground = token("--foreground");
     const border = token("--border");
-    const metrics = shades.map((shade) => ({ shade, values: colorMetrics(shade.hex) }));
+    const noPhoto = noPhotoImage(style);
+    const targetShade =
+      target && ({ id: TARGET_ID, hex: target.hex, name: "Target", brand: { name: "Prototype" }, product: { name: "Target" } } as Shade);
+    const metrics = (targetShade ? [...shades, targetShade] : shades).map((shade) => ({ shade, values: colorMetrics(shade.hex) }));
 
-    /** One dot (or lip photo) per shade; `at` is its position in the view's coordinates. */
+    // Chroma 100 is the outer ring; a more vivid shade widens it.
+    const outerChroma = Math.max(100, ...metrics.map(({ values }) => Math.ceil(values.lchC / 10) * 10));
+    const circleDot = showPhoto ? { width: PHOTO[0], height: PHOTO[1] } : { width: CIRCLE_DOT, height: CIRCLE_DOT };
+    const nameSides =
+      view === "hue_circle"
+        ? sidesForNames(metrics, circleRadius(size) / outerChroma, circleDot, activeId)
+        : new Map<string, (typeof NAME_SIDES)[number]>();
+
+    /** `at` is the position of a shade in the view's coordinates. */
     const dots = (keys: AxisKey[], at: (values: (typeof metrics)[number]["values"], shade: Shade) => number[]) =>
       metrics.map(({ shade, values }) => {
-        const photo = showPhoto ? shade.lipPhotoUrl : null;
-        // The circle packs shades near the center, so its dots are smaller.
-        const height = photo ? 60 : compact ? 14 : view === "hue_circle" ? 24 : 30;
+        const isTarget = shade.id === TARGET_ID;
+        const photo = showPhoto && !isTarget ? (shade.lipPhotoUrl ?? noPhoto) : null;
+        const height = (photo ? PHOTO[1] : compact ? 14 : view === "hue_circle" ? CIRCLE_DOT : 30) * (isTarget ? 1.6 : 1);
         const line = { fontSize: 10, lineHeight: 14, color: foreground };
         return {
           id: shade.id,
@@ -247,30 +388,38 @@ export function ShadeMap({
           numbers: keys.map((key) => `${axes[key].label}: ${Math.round(values[key])}${axes[key].hue ? "°" : ""}`).join(" • "),
           value: at(values, shade),
           symbol: photo ? `image://${photo}` : "circle",
-          symbolSize: photo ? [90, 60] : height,
+          symbolSize: photo ? PHOTO : height,
           // Mockup: brand and product above the dot, shade name below. The gap line is as tall as the dot.
-          label: compact
-            ? { show: false }
-            : view === "hue_circle"
-              ? // Shades crowd into one sector of the circle, so only the selected one is named; hover shows the others.
-                { show: shade.id === activeId, position: "bottom", formatter: () => shade.name, ...line, fontWeight: 600 }
-              : {
-                  formatter: () =>
-                    `{top|${hideProductName ? " " : `${shade.brand.name.toUpperCase()} • ${shade.product.name}`}}\n{gap| }\n{name|${shade.name}}`,
-                  rich: { top: { ...line, fontWeight: 600 }, gap: { lineHeight: height + 6 }, name: line },
-                },
+          label: isTarget
+            ? { show: true, position: "bottom", formatter: (): string => "Target", ...line, fontWeight: 600 }
+            : compact
+              ? { show: false }
+              : view === "hue_circle"
+                ? // Only where it covers no other dot: it would be read as that dot's name.
+                  {
+                    show: nameSides.has(shade.id),
+                    position: nameSides.get(shade.id),
+                    formatter: (): string => shade.name,
+                    ...line,
+                    fontWeight: shade.id === activeId ? 600 : 400,
+                  }
+                : {
+                    formatter: (): string =>
+                      `{top|${hideProductName ? " " : `${shade.brand.name.toUpperCase()} • ${shade.product.name}`}}\n{gap| }\n{name|${shade.name}}`,
+                    rich: { top: { ...line, fontWeight: 600 }, gap: { lineHeight: height + 6 }, name: line },
+                  },
           itemStyle: {
             color: shade.hex,
             // Overlapping shades stay where their numbers put them; the opacity keeps both visible.
-            opacity: 0.9,
-            // Selected: a dark ring. The brand color is too close to lip shades to stand out.
-            borderColor: shade.id === activeId ? foreground : token("--card"),
-            borderWidth: shade.id === activeId ? 3 : 1,
+            opacity: isTarget ? 1 : 0.9,
+            // Not the brand color: it is too close to lip shades to stand out.
+            borderColor: (showSelection && shade.id === activeId) || isTarget ? foreground : token("--card"),
+            borderWidth: (showSelection && shade.id === activeId) || isTarget ? 3 : 1,
           },
         };
       });
     const label = { show: true, position: "inside" };
-    // Dots may overlap (zoom will separate them); a name that would be printed over an earlier one is hidden, hover still shows it.
+    // Two names on top of each other cannot be read; hover still shows the hidden one.
     const labelLayout = { hideOverlap: true };
     const common = {
       animation: false,
@@ -278,6 +427,7 @@ export function ShadeMap({
       textStyle: { fontFamily: style.fontFamily },
       tooltip: {
         trigger: "item",
+        confine: true,
         backgroundColor: token("--popover"),
         borderColor: border,
         textStyle: { color: token("--popover-foreground") },
@@ -287,7 +437,6 @@ export function ShadeMap({
     let option: EChartsCoreOption;
 
     if (view === "hue_circle") {
-      // Munsell areas as a pie under the polar scatter: 0° at the top, clockwise, like the dots.
       const areas = (config?.hueMunsell.rules ?? [])
         .flatMap((rule) => (rule.hue ? [{ name: rule.label, ...rule.hue }] : []))
         .sort((a, b) => a.min - b.min);
@@ -316,8 +465,7 @@ export function ShadeMap({
         },
         radiusAxis: {
           min: 0,
-          // Chroma 100 is the outer ring; a more vivid shade widens it.
-          max: Math.max(100, ...metrics.map(({ values }) => Math.ceil(values.lchC / 10) * 10)),
+          max: outerChroma,
           axisLine: { show: false },
           axisLabel: { color: muted, fontSize: 9 },
           splitLine: { lineStyle: { color: border, type: "dashed" } },
@@ -345,7 +493,6 @@ export function ShadeMap({
         ],
       };
     } else {
-      // Hue and lightness are read in the model the category's rules use (HSL for lips, LCh for others).
       const family = view === "color_family";
       const [keyX, keyY]: AxisKey[] =
         view === "custom"
@@ -361,15 +508,13 @@ export function ShadeMap({
         keyY,
         metrics.map(({ values }) => values[keyY]),
       );
-      // By color family: one column per family in rule order (a label used by two rules is one column),
-      // split into one column per sub when the config gives that family sub rules.
+      // One column per family in rule order, or one per sub when the family has sub rules.
       const families = family ? [...new Set(config?.colorFamily.rules.map((rule) => rule.label))] : [];
       const columns = families.flatMap((name): { family: string; sub: string | null }[] => {
         const subs = [...new Set(config?.colorSub?.filter((rule) => rule.family === name).map((rule) => rule.label))];
         return subs.length ? subs.map((sub) => ({ family: name, sub })) : [{ family: name, sub: null }];
       });
-      // Its rows are the lightness classes, bottom to top. Rows and columns are bands of equal size, whatever their cut-offs.
-      // Only lightness makes a row: a hue range on a row rule would cut every row in two. Neighbors of one name are one row.
+      // One row per lightness class, bottom to top. The hue of a rule is left out: it would cut every row in two.
       const bands = {
         model: config?.valueClass.model ?? "hsl",
         rules: config?.valueClass.rules.map(({ label, lightness, saturation }) => ({ label, lightness, saturation })) ?? [],
@@ -382,10 +527,8 @@ export function ShadeMap({
       }
       // A hue axis is drawn as an offset from its start, so 350° and 5° sit next to each other.
       const base = (domain: Domain) => (domain.hue ? 0 : domain.start);
-      // Only the custom map always shows a scale; the templates name their areas and show numbers on request.
       const scaled = view === "custom" || showScale;
       const tips = new Map<AxisKey, string>();
-      // `text` turns an axis value into the number the user reads.
       const axisOf = (
         key: AxisKey,
         domain: Domain,
@@ -409,7 +552,7 @@ export function ShadeMap({
             fontSize: 10,
             formatter: ({ value }: { value: number }) => {
               const tip = `${axes[key].label}: ${text(Number(value))}`;
-              // Copied to the corner readout: on a zoomed map these labels sit on axes that are scrolled out of view.
+              // Also shown in the corner: on a zoomed map the axes may be scrolled out of view.
               tips.set(key, tip);
               if (readout.current) readout.current.textContent = [...tips.values()].join(" • ");
               return tip;
@@ -419,7 +562,6 @@ export function ShadeMap({
       });
       // By color family the axes count columns and rows; these turn a position back into hue and lightness.
       const hueIn = (x: number) => {
-        // Every column shows the same hue window between its 10% margins.
         const part = Math.min(1, Math.max(0, (x - Math.floor(x) - 0.1) / 0.8));
         return `${Math.round((domainX.start + part * domainX.span) % 360)}°`;
       };
@@ -428,18 +570,16 @@ export function ShadeMap({
         const row = rows[index];
         return row ? String(Math.round(domainY.start + (row.y + (y - index) * row.height) * domainY.span)) : "";
       };
-      // Hue ticks at both margins of every column; one label per column gives the window, so labels of neighbors never touch.
+      // Hue ticks at both margins of every column.
       const marks = columns.flatMap((_, index) => [index + 0.1, index + 0.9]);
       const familyGrid = { left: 48, right: showScale ? 64 : 28, top: 64, bottom: showScale ? 40 : 28 };
-      // Pixel width of a column, to wrap a long sub name inside it.
-      const columnWidth = (instance.getWidth() - familyGrid.left - familyGrid.right) / Math.max(1, columns.length);
-      // Pixel height of a row, to wrap a long row name inside it.
-      const rowHeight = (instance.getHeight() - familyGrid.top - familyGrid.bottom) / Math.max(1, rows.length);
+      const columnWidth = (size.width - familyGrid.left - familyGrid.right) / Math.max(1, columns.length);
+      const rowHeight = (size.height - familyGrid.top - familyGrid.bottom) / Math.max(1, rows.length);
       const xOf = (fraction: number) => (family ? fraction * columns.length : base(domainX) + fraction * domainX.span);
       const yOf = (fraction: number) => (family ? fraction * rows.length : base(domainY) + fraction * domainY.span);
       const at = (x: number, y: number) => ({ coord: [xOf(x), yOf(y)] });
 
-      // No fill behind the shades: an area shows only its caption, and lines separate the areas.
+      // Areas have no fill, only a caption; lines separate them.
       const areas: object[] = [];
       const lines: object[] = [];
       const caption = (cell: Region, name: string, label: object) =>
@@ -458,7 +598,7 @@ export function ShadeMap({
       if (view === "custom") {
         lines.push({ xAxis: xOf(0.5) }, { yAxis: yOf(0.5) });
       } else if (config && family) {
-        // Mockup: family and lightness names are plain gray capitals outside the plot, so no shade covers them.
+        // Mockup: the names sit outside the plot, so no shade covers them.
         const plain = { color: muted, fontSize: 11, fontWeight: 500 };
         rows.forEach((row, index) => {
           caption({ label: row.label, x: 0, y: index / rows.length, width: 1, height: 1 / rows.length }, row.label.toUpperCase(), {
@@ -476,7 +616,6 @@ export function ShadeMap({
         });
         const width = 1 / columns.length;
         columns.forEach((column, index) => {
-          // A sub name sits one line under its family name.
           if (column.sub)
             caption({ label: column.sub, x: index * width, y: 0, width, height: 1 }, column.sub.toUpperCase(), {
               position: "top",
@@ -485,8 +624,8 @@ export function ShadeMap({
               overflow: "break",
               lineHeight: 13,
               ...plain,
-              // A narrow column: smaller letters, so one word is never cut in the middle.
-              fontSize: columnWidth < 70 ? 9 : 11,
+              // Smaller letters in a narrow column, so one word is never cut in the middle.
+              fontSize: columnWidth < 40 ? 7 : columnWidth < 50 ? 8 : columnWidth < 70 ? 9 : 11,
             });
           if (index) lines.push({ xAxis: index });
         });
@@ -495,15 +634,16 @@ export function ShadeMap({
           const span = columns.filter((column) => column.family === name).length;
           caption({ label: name, x: first * width, y: 0, width: span * width, height: 1 }, name.toUpperCase(), {
             position: "top",
-            // Above a sub name of up to two lines.
+            // Room for a sub name of two lines.
             distance: 36,
             ...plain,
+            fontSize: columnWidth < 50 ? 9 : 11,
           });
         }
       } else if (config) {
         const regions = regionsOf(config.season, domainX, domainY);
         for (const cell of captionsOf(regions)) {
-          // The pill sits in the corner nearest the edge of the map; an area that touches no edge (neutral) keeps it in the middle.
+          // An area that touches no edge (neutral) keeps its name in the middle.
           const inner = cell.x > 0 && cell.y > 0 && cell.x + cell.width < 1 && cell.y + cell.height < 1;
           const corner = `inside${cell.y + cell.height / 2 > 0.5 ? "Top" : "Bottom"}${cell.x + cell.width / 2 < 0.5 ? "Left" : "Right"}`;
           caption(
@@ -532,6 +672,7 @@ export function ShadeMap({
               axisLabel: {
                 color: muted,
                 fontSize: 9,
+                hideOverlap: true,
                 formatter: () => `${hueIn(0.1)} – ${hueIn(0.9)}`,
                 customValues: columns.map((_, index) => index + 0.5),
               },
@@ -541,7 +682,6 @@ export function ShadeMap({
           ? {
               ...axisOf(keyY, domainY, lightnessIn),
               name: "",
-              // On the right, away from the row names. Each row line shows the lightness where the row starts.
               position: "right",
               min: 0,
               max: Math.max(1, rows.length),
@@ -556,7 +696,6 @@ export function ShadeMap({
             data: dots([keyX, keyY], (values, shade) => {
               const y = base(domainY) + offsetOf(values[keyY], domainY);
               if (!family) return [base(domainX) + offsetOf(values[keyX], domainX), y];
-              // Inside its row a shade sits by lightness, from the row's lower cut-off to its upper one.
               const level = offsetOf(values[keyY], domainY) / domainY.span;
               const index = Math.max(
                 0,
@@ -569,7 +708,7 @@ export function ShadeMap({
                 0,
                 columns.findIndex((entry) => entry.family === color?.colorFamily && entry.sub === color?.colorSub),
               );
-              // Inside its column a shade sits by hue, cool to warm, with a margin so it never touches the column line.
+              // The 10% margin keeps a shade off the column line.
               return [column + 0.1 + (0.8 * offsetOf(values[keyX], domainX)) / domainX.span, index + (level - row.y) / row.height];
             }),
             label,
@@ -582,21 +721,27 @@ export function ShadeMap({
       };
     }
 
-    instance.setOption(option, true);
+    return option;
+  }
+
+  // Runs after every render: the option is cheap to build and ECharts diffs it.
+  useEffect(() => {
+    const instance = chart.current;
+    const element = box.current;
+    if (!instance || !element) return;
+    instance.setOption(buildOption(element, { width: instance.getWidth(), height: instance.getHeight() }, true), true);
     instance.off("click");
     instance.on("click", (event) => {
       const id = (event.data as { id?: string } | undefined)?.id;
-      if (id) onOpen(id);
+      if (id && id !== TARGET_ID) onOpen(id);
     });
   });
 
   return (
-    <div className="relative h-full min-h-140 w-full">
-      {/* The side names below sit outside this scroll area, so they stay in view while a zoomed map moves. */}
+    <div className={`relative h-full w-full ${compact ? "min-h-72" : "min-h-140"}`}>
       <div ref={scroller} className={`absolute inset-0 ${zoom > 1 ? "cursor-grab overflow-auto active:cursor-grabbing" : "overflow-hidden"}`}>
         <div ref={box} style={{ width: `${zoom * 100}%`, height: `${zoom * 100}%` }} />
       </div>
-      {/* Values under the mouse (filled by the axis pointers, so only while the scale is shown). */}
       {zoom > 1 && (
         <span
           ref={readout}

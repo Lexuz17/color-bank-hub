@@ -1,11 +1,12 @@
 import type { DataInputIssue } from "@color-bank-hub/contracts/data-input";
 import { readSheet } from "read-excel-file/browser";
+import { readBenchmarks } from "./benchmarks";
 import { readComposition } from "./composition";
 
 export const MAX_ROWS = 500;
 
 // Header names of sheet "Shades" in public/templates/shade-import-template.xlsx. Every one must exist.
-const columns = {
+export const columns = {
   origin: "Origin",
   brand: "Brand",
   productName: "Product Name",
@@ -37,6 +38,11 @@ export type TemplateResult = { rows: TemplateRow[] } | { error: string };
 
 const issue = (path: string, reason: string, message: string): DataInputIssue => ({ path, reason, message });
 
+const headerText = (cell: unknown) =>
+  String(cell ?? "")
+    .trim()
+    .toLowerCase();
+
 export async function readTemplate(file: File): Promise<TemplateResult> {
   let matrix: unknown[][];
   try {
@@ -45,11 +51,12 @@ export async function readTemplate(file: File): Promise<TemplateResult> {
     return { error: 'Cannot read this file. Use the template: an .xlsx with a sheet named "Shades".' };
   }
 
-  const header = (matrix[0] ?? []).map((cell) =>
-    String(cell ?? "")
-      .trim()
-      .toLowerCase(),
+  // The template has a color legend above the header.
+  const headerIndex = Math.max(
+    matrix.findIndex((cells) => cells.some((cell) => headerText(cell) === columns.origin.toLowerCase())),
+    0,
   );
+  const header = (matrix[headerIndex] ?? []).map(headerText);
   const missing = Object.values(columns).filter((label) => !header.includes(label.toLowerCase()));
   if (missing.length) return { error: `Column not found: ${missing.join(", ")}. Do not rename or remove the template header.` };
   const at = Object.fromEntries(Object.entries(columns).map(([field, label]) => [field, header.indexOf(label.toLowerCase())])) as Record<
@@ -57,7 +64,7 @@ export async function readTemplate(file: File): Promise<TemplateResult> {
     number
   >;
 
-  const body = matrix.slice(1);
+  const body = matrix.slice(headerIndex + 1);
   while (body.length && body[body.length - 1].every((cell) => String(cell ?? "").trim() === "")) body.pop();
   if (body.length === 0) return { error: "No data rows found under the header." };
   if (body.length > MAX_ROWS) return { error: `Maximum ${MAX_ROWS} rows per file, this file has ${body.length}.` };
@@ -72,10 +79,10 @@ export async function readTemplate(file: File): Promise<TemplateResult> {
       issues.push(issue("composition", "COMPOSITION_FORMAT", 'Write it as "name: percent; name: percent", e.g. Red 7 Lake: 20.2; Orange 851: 10'));
     }
 
-    const benchmark = { brand: cell("benchmarkBrand"), product: cell("benchmarkProduct"), shade: cell("benchmarkShade") };
-    const benchmarkFilled = Object.values(benchmark).filter(Boolean).length;
-    if (benchmarkFilled > 0 && benchmarkFilled < 3) {
-      issues.push(issue("benchmark", "BENCHMARK_INCOMPLETE", "Fill Benchmark Brand, Product and Shade together, or leave all three empty"));
+    const benchmarks = readBenchmarks(cell("benchmarkBrand"), cell("benchmarkProduct"), cell("benchmarkShade"));
+    if (!benchmarks) {
+      const message = 'Benchmark Brand, Product and Shade need the same number of names. Separate several with ";", e.g. Dinto; Etude';
+      issues.push(issue("benchmarks", "BENCHMARK_INCOMPLETE", message));
     }
 
     return {
@@ -90,7 +97,7 @@ export async function readTemplate(file: File): Promise<TemplateResult> {
         ingredientsInci: cell("ingredientsInci"),
         mayContain: cell("mayContain"),
         composition,
-        benchmark: benchmarkFilled === 3 ? benchmark : undefined,
+        benchmarks,
       },
       display: {
         brand: cell("brand") ?? "",

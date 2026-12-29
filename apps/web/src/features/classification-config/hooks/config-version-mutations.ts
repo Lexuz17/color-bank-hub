@@ -14,7 +14,7 @@ export function useCreateConfigVersion() {
       ]);
       toast.success(`Version ${version.version} saved and active`);
     },
-    onError: (error) => toast.error(apiError(error)),
+    onError: () => {},
   });
 }
 

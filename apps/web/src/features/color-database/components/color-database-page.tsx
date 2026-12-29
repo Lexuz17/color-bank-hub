@@ -1,6 +1,7 @@
 import { mappableSubCategoryPairs } from "@color-bank-hub/contracts/catalog";
 import type { Shade, ShadeSort } from "@color-bank-hub/contracts/shade";
 import { useNavigate } from "@tanstack/react-router";
+import { Pipette } from "lucide-react";
 import { useState } from "react";
 import { useProductFormats } from "@/api/product-formats/product-format-queries";
 import { useInfiniteShades, useShadeFilterOptions } from "@/api/shades/shade-queries";
@@ -11,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 import { useLoadMoreOnScroll } from "../hooks/use-load-more-on-scroll";
 import { CrossFormatDialog } from "@/components/shared/cross-format-dialog";
+import { FindByColorDialog } from "./find-by-color-dialog";
 import { FormatSidebar } from "./format-sidebar";
 import { ShadeTable } from "./shade-table";
 import { noShadeFilters, type ShadeFilterKey, type ShadeFilters } from "./shade-filter-types";
@@ -27,6 +29,7 @@ export function ColorDatabasePage() {
   const [sort, setSort] = useState<ShadeSort>("name");
   const [direction, setDirection] = useState<"asc" | "desc">("asc");
   const [selected, setSelected] = useState<Map<string, Shade>>(new Map());
+  const [isFindingColor, setIsFindingColor] = useState(false);
   const [benchmarkDialog, setBenchmarkDialog] = useState<"warning" | "blocked" | null>(null);
 
   const shades = useInfiniteShades({
@@ -189,6 +192,10 @@ export function ColorDatabasePage() {
           <Button variant="outline" disabled={!filtered} onClick={resetFilters}>
             Reset filters
           </Button>
+          <Button onClick={() => setIsFindingColor(true)}>
+            <Pipette />
+            Find by color
+          </Button>
         </div>
       </div>
 
@@ -222,6 +229,19 @@ export function ColorDatabasePage() {
           </>
         )}
       </div>
+
+      {isFindingColor && (
+        <FindByColorDialog
+          initialItemId={onlyItem?.id}
+          selected={selected}
+          onToggle={toggleShade}
+          onMap={() => {
+            setIsFindingColor(false);
+            mapSelected();
+          }}
+          onClose={() => setIsFindingColor(false)}
+        />
+      )}
 
       {benchmarkDialog && (
         <CrossFormatDialog

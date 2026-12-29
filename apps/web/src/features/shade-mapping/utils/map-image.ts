@@ -1,17 +1,17 @@
-/** Details printed under the exported map. */
 export interface MapImageFooter {
   title: string;
   details: string;
   generated: string;
 }
 
-const FOOTER_HEIGHT = 160; // canvas px at 2x
+const FOOTER_HEIGHT = 160;
+
+/** 3200 × 2000 px with the footer. Laid out small, then scaled up: a larger layout makes the names too small to read on a slide. */
+export const MAP_IMAGE = { width: 1200, height: 690, scale: 8 / 3 };
+
 const PADDING = 48;
 
-/**
- * The map with a footer band (name, details, app name, generated time) as a PNG data URL.
- * Throws when a photo's server does not allow reading the canvas back.
- */
+/** Returns a PNG data URL. Throws when a photo's server does not allow reading the canvas back. */
 export function mapImageWithFooter(map: HTMLCanvasElement, footer: MapImageFooter) {
   const canvas = document.createElement("canvas");
   canvas.width = map.width;
@@ -19,7 +19,7 @@ export function mapImageWithFooter(map: HTMLCanvasElement, footer: MapImageFoote
   const context = canvas.getContext("2d");
   if (!context) return map.toDataURL("image/png");
 
-  // The canvas cannot read CSS variables, so theme tokens are resolved here.
+  // The canvas cannot read CSS variables.
   const style = getComputedStyle(document.documentElement);
   const token = (name: string) => style.getPropertyValue(name).trim();
   const font = (weight: number, size: number) => `${weight} ${size}px "Geist Variable", sans-serif`;

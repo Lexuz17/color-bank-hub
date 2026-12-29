@@ -21,6 +21,8 @@ const lower = (value: string) => value.toLowerCase();
 const dropzoneClass =
   "flex cursor-pointer flex-col items-center gap-1.5 rounded-md border border-dashed bg-muted/50 p-5 text-center text-xs text-muted-foreground hover:bg-muted";
 
+const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+
 export function UploadPanel() {
   const [fileName, setFileName] = useState<string | null>(null);
   const [rows, setRows] = useState<TemplateRow[]>([]);
@@ -79,7 +81,9 @@ export function UploadPanel() {
   }
 
   function addPhotos(selected: FileList | null) {
-    setPhotos((current) => [...current, ...Array.from(selected ?? [])]);
+    // Copy now: the input is emptied right after this, which also empties its FileList.
+    const added = Array.from(selected ?? []);
+    setPhotos((current) => [...current, ...added]);
   }
 
   async function importRows() {
@@ -126,7 +130,7 @@ export function UploadPanel() {
       {done && (
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-success p-4 text-xs text-success-foreground">
           <p>
-            {done.imported} shades imported · {done.createdBrands} new brands · {done.createdProducts} new products
+            {plural(done.imported, "shade")} imported · {plural(done.createdBrands, "new brand")} · {plural(done.createdProducts, "new product")}
           </p>
           <Link to="/color-database" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "bg-card")}>
             Open Color Database
@@ -177,6 +181,9 @@ export function UploadPanel() {
           <h2 className="text-sm font-medium">Step 2 · Photos</h2>
           <p className="text-[11px] text-muted-foreground">
             Optional. Add the images named in "Lip Photo File" and "Swatch Photo File" (JPEG, PNG or WebP, 5 MB each). File names must match.
+          </p>
+          <p className="mt-1 text-[11px] font-medium">
+            Photo size: landscape 4:3, e.g. 1200 × 900 px. Other shapes are cropped to the middle, so keep the lips or swatch in the center.
           </p>
         </div>
         <label
@@ -233,12 +240,12 @@ export function UploadPanel() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-medium">Preview</h2>
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <Badge variant="secondary">{rows.length} rows</Badge>
+              <Badge variant="secondary">{plural(rows.length, "row")}</Badge>
               {preview.data && (
                 <>
                   <Badge variant={errorCount === 0 ? "success" : "destructive"}>{errorCount === 0 ? "All valid" : `${errorCount} with errors`}</Badge>
-                  {preview.data.newBrandCount > 0 && <Badge variant="info">{preview.data.newBrandCount} new brands</Badge>}
-                  {preview.data.newProductCount > 0 && <Badge variant="info">{preview.data.newProductCount} new products</Badge>}
+                  {preview.data.newBrandCount > 0 && <Badge variant="info">{plural(preview.data.newBrandCount, "new brand")}</Badge>}
+                  {preview.data.newProductCount > 0 && <Badge variant="info">{plural(preview.data.newProductCount, "new product")}</Badge>}
                 </>
               )}
               <label className="flex items-center gap-1.5">
@@ -259,7 +266,7 @@ export function UploadPanel() {
               Clear
             </Button>
             <Button disabled={!canImport} onClick={() => void importRows()}>
-              {commit.isPending ? "Importing…" : `+ Import ${rows.length} shades`}
+              {commit.isPending ? "Importing…" : `+ Import ${plural(rows.length, "shade")}`}
             </Button>
           </div>
         </section>

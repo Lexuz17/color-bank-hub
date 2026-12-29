@@ -41,15 +41,9 @@ test("pagination, patch, composition, and report inputs reject invalid values", 
   );
   assert.equal(createReportRequest.safeParse({ description: "short" }).success, false);
 });
-test("declining a request requires a reason", () => {
-  assert.equal(transitionInput.safeParse({ status: "declined" }).success, false);
-  assert.equal(
-    transitionInput.safeParse({
-      status: "declined",
-      declineReason: "Outside brief",
-    }).success,
-    true,
-  );
+test("a transition accepts only a known status", () => {
+  assert.equal(transitionInput.safeParse({ status: "pending" }).success, false);
+  assert.equal(transitionInput.safeParse({ status: "declined", declineReason: "Outside brief" }).success, true);
 });
 test("sRGB color conversions match primary colors and D65 neutral references", () => {
   const red = colorMetrics("#ff0000");

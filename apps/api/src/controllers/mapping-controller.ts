@@ -5,7 +5,7 @@
 // - "Mine" = maps a user saved. Private: only the owner can read, edit or delete them (admin too has no access).
 // - No draft. A map that is not saved is not stored. No tags on a card; a map has required free text notes (max 300).
 // - Folders: one level, named by the user, for "Mine" only. Deleting a folder moves its maps back out (folder_id = null).
-// - Pinned is not built (mapping_pins stays unused).
+// - Pinned is skipped on purpose: "Mine" covers it (mapping_pins stays unused).
 //
 // Method Path                     Handler        Input (contracts)                     DB
 // GET    /api/mappings            listMappings   mappingQuery: library=all|mine,        all:  read shades + products + brands + product_format_items
@@ -36,7 +36,7 @@
 // Config (labels on the map are computed when shown, with classifyColor(hex, config), not read from shades):
 // - useActiveConfig = false (Custom): classificationConfig, copied from the active config on save.
 // - useActiveConfig = true (Default): the active version of the category, read live. Nothing sets it yet.
-// Later: thumbnailUrl -> thumbnail key via upload-service (store keys, not URLs). Pin (mapping_pins).
+// Later: thumbnailUrl -> thumbnail key via upload-service (store keys, not URLs).
 
 import { uuid } from "@color-bank-hub/contracts/common";
 import { mappingFolderInput, mappingFolderMove, mappingInput, mappingQuery } from "@color-bank-hub/contracts/mapping";

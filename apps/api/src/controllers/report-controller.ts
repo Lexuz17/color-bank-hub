@@ -2,6 +2,9 @@
 //
 // Method Path              Handler       Permission      Input (contracts)    DB
 // GET    /api/reports      listReports   (auth)          report.listReportsRequest   read  reports
+//        scope=mine|all, status, issueType, search (description, brand, product, shade, SKU), priority, reporterId (scope all only),
+//        reportedFrom / reportedTo (days in Asia/Jakarta) -> { items, pagination, counts (per status), issueCounts, reporters (scope all only) }
+//        Status counts ignore the status filter, issue counts ignore the issue type; both follow every other filter.
 // GET    /api/reports/:id  findReport    (auth)          uuid                 read  reports, audit_logs (status history in `events`)
 // POST   /api/reports      createReport  report:create   report.createReportRequest   write reports
 // PATCH  /api/reports/:id  updateReport  (auth, see below)  report.updateReportRequest  write reports, audit_logs

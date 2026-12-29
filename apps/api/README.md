@@ -42,13 +42,14 @@ All resource paths below begin with `/api`.
 | GET | `/shades` | Search, filter, sort, and paginate shades |
 | GET | `/shades/filter-options` | Distinct selectable values for Color Database filters |
 | GET | `/shades/:id` | Shade, product, brand, and format details |
+| GET | `/shades/nearest?hex=&productFormatItemId=` | Find by color: the 5 own and 5 external shades nearest to a HEX |
 | GET | `/shades/:id/similar` | 8 nearest shades by hue and lightness (allowed benchmark sub-categories, other products) |
-| PATCH | `/shades/:id` | Update supported shade fields; recompute metrics when HEX changes |
 | GET | `/classification-configs/active?productFormatItemId=` | Active color cut-offs (season, family, Munsell hue…) of the sub-category's category |
 | GET | `/classification-configs?productFormatId=` | Cut-off versions of a category, newest first |
 | POST | `/classification-configs` | Save cut-offs as a new active version and re-classify the category's shades; `{productFormatId, config, note?}` |
 | PATCH | `/classification-configs/:id/activate` | Roll back: make an older version active and re-classify |
 | POST | `/data-input/preview` | Check rows of names (brand, product, shade…) and return every error and warning per row with the computed labels; writes nothing |
+| PATCH | `/data-input/shades/:id` | Edit a shade (Manage Database); a new HEX recomputes its numbers and labels |
 | POST | `/data-input/commit` | Check again, then create the missing brands and products, the classified shades and their benchmarks in one transaction; `IMPORT_INVALID` when any row fails |
 | GET | `/mappings` | My Mappings library: automatic maps (one per product of an own brand) + the user's saved maps, filters, search, paging, sidebar counts |
 | GET | `/mappings/:id` | A saved map (owner only) with its shades |
@@ -62,9 +63,11 @@ All resource paths below begin with `/api`.
 | GET, POST | `/reports` | List or submit reports |
 | GET, PATCH | `/reports/:id` | Read a report or update its status |
 | GET, POST | `/prototype-requests` | List or create Color Bank requests |
+| GET | `/prototype-requests/nearest?hex=&productFormatItemId=&stage=` | The 5 nearest prototypes the user may see: `completed` (default) or `all` except declined |
 | GET | `/prototype-requests/:id` | Request details |
-| PATCH | `/prototype-requests/:id/status` | Approve, decline, start formulation, or complete |
+| PATCH | `/prototype-requests/:id/status` | Approve, decline, or start formulation |
 | PATCH | `/prototype-requests/:id/formulation` | Save formulation data while formulating |
+| POST | `/prototype-requests/:id/complete` | Save formulation data and complete the request |
 
 Request and response schemas live in `packages/contracts/src/<module>.ts` and are shared with the web app.
 
@@ -99,9 +102,13 @@ Import body: `{rows: [/* manual-entry records */]}`, 1–500 rows, up to 2 MB to
 
 HEX calculates RGB, HSL, HSV, CIE Lab, and LCh (sRGB, D65). Season, undertone, and business categories are left unclassified until business rules are configured. Editing HEX clears previous classifications to avoid stale values. External-product composition is rejected on writes and omitted on reads. Own-brand composition is also omitted for roles without `shade:viewComposition`.
 
+## Prototype requests
+
+Submit `{type, priority?, description?, brandNameNew, productNameNew, targetHex, productFormatItemId, benchmarkShadeId?, targetMap}`. `targetMap` `{name, viewMode, axisX?, axisY?, shadeIds}` is a copy of the map the requester compared against; every shade must belong to `productFormatItemId`. Benchmark matching needs an external `benchmarkShadeId` and takes its HEX. Labels of the target come from the format's active classification config and are stored with the request. Admin and R&D see every request (`scope=all|mine`), other roles only their own; the list returns `counts` `{mine, all, pending, formulating}`, and `status=closed` means completed or declined. Moves: `pending→approved|declined` (admin only; decline needs `declineReason`), `approved→formulating`; `formulating→completed` only through `POST /:id/complete`, which saves the formulation in the same transaction and needs a result photo. Approve names the request `{Munsell hue}_{format code}{001}`. Formulation (`resultPhotoKeys` max 4, `prototype-result` uploads, composition, base, notes) is editable only while formulating. Status changes are audited.
+
 ## Reports
 
-Submit `{issueType, description, brandId?, productId?, shadeId?, attachmentKeys?, priority?}`. `issueType` is `wrong_color_mapping|incorrect_shade_data|missing_sku|other`; the first two need a shade, `missing_sku` needs a product, `other` (also system bugs) needs nothing. Brand, product and shade must agree; product and brand are filled from the shade. Description requires 10–20,000 characters; priority is `low|medium|high`. `attachmentKeys` (max 5) are `report-attachment` upload keys (images or PDF); responses return signed links. Admin and R&D see every report, other roles only their own. Update with `{status, note?}` (note max 1,000 characters). Moves: `pending→resolved` and `pending→rejected` (admin/R&D; a rejection needs a note), `resolved→closed` (the reporter confirms), `resolved→pending` (the reporter with a note, or admin/R&D), `rejected→pending` (admin/R&D). Other moves return `CONFLICT` `INVALID_TRANSITION`. A resolved report closes by itself after `REPORT_REVIEW_DAYS` (default 3) days (`autoClosed: true`); this happens when reports are read, not on a timer. Responses include `reviewDeadline` while resolved. `GET /reports/:id` also returns `events`: the status history (`from`, `to`, `note`, `autoClosed`, `actor`, `createdAt`), oldest first. Status changes are audited.
+Submit `{issueType, description, brandId?, productId?, shadeId?, attachmentKeys?, priority?}`. `issueType` is `wrong_color_mapping|incorrect_shade_data|missing_sku|other`; the first two need a shade, `missing_sku` needs a product, `other` (also system bugs) needs nothing. Brand, product and shade must agree; product and brand are filled from the shade. Description requires 10–20,000 characters; priority is `low|medium|high`. `attachmentKeys` (max 5) are `report-attachment` upload keys (images or PDF); responses return signed links. Admin and R&D see every report, other roles only their own. The list accepts `scope=mine|all`, `status`, `issueType`, `search`, `priority`, `reporterId` (scope all only), `reportedFrom` and `reportedTo` (`YYYY-MM-DD`, Asia/Jakarta), and also returns `counts` (per status), `issueCounts` and `reporters`. Update with `{status, note?}` (note max 1,000 characters). Moves: `pending→resolved` and `pending→rejected` (admin/R&D; a rejection needs a note), `resolved→closed` (the reporter confirms), `resolved→pending` (the reporter with a note, or admin/R&D), `rejected→pending` (admin/R&D). Other moves return `CONFLICT` `INVALID_TRANSITION`. A resolved report closes by itself after `REPORT_REVIEW_DAYS` (default 3) days (`autoClosed: true`); this happens when reports are read, not on a timer. Responses include `reviewDeadline` while resolved. `GET /reports/:id` also returns `events`: the status history (`from`, `to`, `note`, `autoClosed`, `actor`, `createdAt`), oldest first. Status changes are audited.
 
 ## Color Bank workflow
 
@@ -139,12 +146,13 @@ Who can do what is defined once in `packages/contracts/src/rbac.ts`; the API enf
 
 | Permission | Routes | Roles |
 | --- | --- | --- |
-| `catalog:write` | `POST /data-input/*`; `PATCH /shades/:id` | admin, rnd |
+| `catalog:write` | `POST /data-input/*`; `PATCH /data-input/shades/:id` | admin, rnd |
 | `shade:viewComposition` | Field-level: `composition` in shade responses | admin, rnd, tsi |
 | `report:create` | `POST /reports` | all roles |
 | `report:resolve` | Resolve, reject and reopen rejected reports (`PATCH /reports/:id`); see all reports | admin, rnd |
 | `prototype:create` | `POST /prototype-requests` | admin, pid, tsi |
-| `prototype:process` | `PATCH /prototype-requests/:id/status`, `/formulation` | admin, rnd |
+| `prototype:process` | `PATCH /prototype-requests/:id/status`, `/formulation`, `POST /:id/complete`; see every request | admin, rnd |
+| `prototype:decide` | approve or decline (checked in the service) | admin |
 | `user:manage` | Web user-management screen (no API yet) | admin |
 | `classification:manage` | `GET`, `POST /classification-configs`; `PATCH /classification-configs/:id/activate` | admin |
 
@@ -168,12 +176,12 @@ Unknown write fields are rejected. UUIDs, HEX values, URLs, pagination, percenta
 |---|---|---|
 | `BAD_REQUEST` | 400 | `INVALID_JSON` |
 | `UNAUTHORIZED` | 401 | — |
-| `FORBIDDEN` | 403 | `ACCOUNT_INACTIVE`, `MISSING_PERMISSION` |
+| `FORBIDDEN` | 403 | `ACCOUNT_INACTIVE`, `MISSING_PERMISSION`, `DECIDE_NOT_ALLOWED` |
 | `NOT_FOUND` | 404 | `ROUTE_NOT_FOUND`, `SHADE_NOT_FOUND`, `PRODUCT_NOT_FOUND`, `BRAND_NOT_FOUND`, `REPORT_NOT_FOUND`, `REQUEST_NOT_FOUND`, `CONFIG_NOT_FOUND`, `FORMAT_NOT_FOUND`, `MAPPING_NOT_FOUND`, `FOLDER_NOT_FOUND` |
 | `CONFLICT` | 409 | `UNIQUE_VIOLATION`, `INVALID_TRANSITION`, `NOT_FORMULATING`, `ALREADY_ACTIVE`, `MAPPING_NAME_TAKEN`, `FOLDER_NAME_TAKEN` |
 | `PAYLOAD_TOO_LARGE` | 413 | — |
 | `VALIDATION_ERROR` | 422 | — (see `issues`) |
-| `BUSINESS_RULE` | 422 | `BRAND_SHADE_MISMATCH`, `PRODUCT_SHADE_MISMATCH`, `BRAND_PRODUCT_MISMATCH`, `REPORT_SHADE_REQUIRED`, `REPORT_PRODUCT_REQUIRED`, `NOTE_REQUIRED`, `RESULT_REQUIRED`, `IMPORT_INVALID`, `INVALID_REFERENCE`, `INVALID_LABEL`, `CATCH_ALL_REQUIRED`, `UNKNOWN_FAMILY`, `SUB_OUTSIDE_FAMILY`, `MAPPING_FORMAT_MISMATCH` |
+| `BUSINESS_RULE` | 422 | `BRAND_SHADE_MISMATCH`, `PRODUCT_SHADE_MISMATCH`, `BRAND_PRODUCT_MISMATCH`, `REPORT_SHADE_REQUIRED`, `REPORT_PRODUCT_REQUIRED`, `NOTE_REQUIRED`, `RESULT_REQUIRED`, `DECLINE_REASON_REQUIRED`, `TARGET_MAP_FORMAT_MISMATCH`, `BENCHMARK_REQUIRED`, `BENCHMARK_NOT_FOUND`, `BENCHMARK_NOT_EXTERNAL`, `IMPORT_INVALID`, `INVALID_REFERENCE`, `INVALID_LABEL`, `CATCH_ALL_REQUIRED`, `UNKNOWN_FAMILY`, `SUB_OUTSIDE_FAMILY`, `MAPPING_FORMAT_MISMATCH` |
 | `INTERNAL` | 500 | — |
 
 Throw with `fail(code, message, reason?)` from `src/core/errors.ts`. Internal SQL and credentials are not sent to clients.

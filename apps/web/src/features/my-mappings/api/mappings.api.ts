@@ -1,9 +1,5 @@
-import type { MappingFolderInput, MappingList, MappingParams } from "@color-bank-hub/contracts/mapping";
-import { del, get, patch, post, put } from "@/lib/http";
-
-export function getMappings(params: MappingParams, signal?: AbortSignal) {
-  return get<MappingList>("/mappings", params, signal);
-}
+import type { MappingFolderInput } from "@color-bank-hub/contracts/mapping";
+import { del, patch, post, put } from "@/lib/http";
 
 export function deleteMapping(id: string) {
   return del<{ id: string }>(`/mappings/${id}`);

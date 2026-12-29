@@ -23,6 +23,7 @@ export const prototypeRequests = pgTable(
     brandNameNew: varchar("brand_name_new"),
     productId: uuid("product_id").references(() => products.id),
     productNameNew: varchar("product_name_new"),
+    /** benchmark shade (benchmark matching) */
     shadeId: uuid("shade_id").references(() => shades.id),
     shadeNameNew: varchar("shade_name_new"),
     targetHex: char("target_hex", { length: 7 }),
@@ -31,7 +32,12 @@ export const prototypeRequests = pgTable(
     productFormatItemId: integer("product_format_item_id")
       .notNull()
       .references(() => productFormatItems.id),
+    /** unused: season is part of target_labels */
     targetSeason: season("target_season"),
+    /** labels of target_hex from the active config when the request was made */
+    targetLabels: jsonb("target_labels"),
+    /** copy of the map the requester compared against: { name, viewMode, axisX, axisY, shadeIds } */
+    targetMap: jsonb("target_map"),
 
     // naming, generated on approval
     /** running number per product_format_item */
@@ -51,7 +57,7 @@ export const prototypeRequests = pgTable(
     ingredientsInci: text("ingredients_inci"),
     mayContain: text("may_contain"),
     composition: jsonb("composition"),
-    resultPhotoUrl: text("result_photo_url"),
+    resultPhotoKeys: text("result_photo_keys").array().notNull().default([]),
     deltaE: numeric("delta_e", { precision: 5, scale: 2, mode: "number" }),
     resultNotes: text("result_notes"),
     /** master shade created on completed */

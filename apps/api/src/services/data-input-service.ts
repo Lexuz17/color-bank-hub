@@ -1,5 +1,7 @@
 import { breaksBenchmarkRule } from "@color-bank-hub/contracts/catalog";
-import { classifyColor } from "@color-bank-hub/contracts/color-classification";
+import { colorMetrics } from "@color-bank-hub/contracts/color";
+import { type ClassificationConfig, classifyColor } from "@color-bank-hub/contracts/color-classification";
+import type { CompositionItem, Season, Undertone } from "@color-bank-hub/contracts/common";
 import {
   type DataInputCommitResponse,
   type DataInputIssue,
@@ -8,172 +10,227 @@ import {
   type DataInputRow,
   dataInputRow,
 } from "@color-bank-hub/contracts/data-input";
+import type { BenchmarkNames, ShadePatch } from "@color-bank-hub/contracts/shade";
 import { fail } from "#api/core/errors.js";
 import { db } from "#api/lib/db.js";
 import type { AuthUser } from "#api/middleware/auth.js";
 import { createBrand, findBrandsByNames } from "#api/services/brand-service.js";
-import { findActive } from "#api/services/classification-config-service.js";
+import { findActive, findActiveOrNull } from "#api/services/classification-config-service.js";
 import { listFormatItemsByCodes } from "#api/services/product-format-service.js";
 import { createProduct, findProductsByNames } from "#api/services/product-service.js";
-import { createBenchmarks, createClassifiedShade, findBenchmarkCandidates, findShadesForImport } from "#api/services/shade-service.js";
+import {
+  createBenchmarks,
+  createClassifiedShade,
+  findBenchmarkCandidates,
+  findShade,
+  findShadesForImport,
+  replaceBenchmarks,
+  updateShade,
+} from "#api/services/shade-service.js";
 import { verifyUpload } from "#api/services/upload-service.js";
+
 // Names match ignoring case and edge spaces, as the lookups in the lower modules do.
 const key = (value: string) => value.trim().toLowerCase();
 const productKey = (brand: string, product: string) => `${key(brand)}|${key(product)}`;
 const shadeKey = (brand: string, product: string, shade: string) => `${productKey(brand, product)}|${key(shade)}`;
+const rowProductKey = (row: DataInputRow) => productKey(row.brand, row.productName);
+const rowShadeKey = (row: DataInputRow) => shadeKey(row.brand, row.productName, row.shadeName);
+const benchmarkKey = ({ brand, product, shade }: BenchmarkNames) => shadeKey(brand, product, shade);
+
 const issue = (path: string, reason: string, message: string): DataInputIssue => ({ path, reason, message });
 
-type FileShade = { row: number; isOwn: boolean; code: string };
+type Existing = Awaited<ReturnType<typeof loadExisting>>;
+type FileRow = { row: number; data: DataInputRow };
+type FileClaims = ReturnType<typeof readFileClaims>;
+type FindBenchmark = (benchmark: BenchmarkNames) => { isOwn: boolean; code: string } | undefined;
 
-// Rules that need only the row and one lookup result.
+/** What the database already has for these rows, one query per kind. */
+async function loadExisting(rows: DataInputRow[]) {
+  const [brands, items] = await Promise.all([
+    findBrandsByNames(rows.map((row) => row.brand)),
+    listFormatItemsByCodes(rows.map((row) => row.subCategoryCode)),
+  ]);
+  const products = await findProductsByNames(
+    brands.map((brand) => brand.id),
+    rows.map((row) => row.productName),
+  );
+  const [shades, benchmarks, configs] = await Promise.all([
+    findShadesForImport({
+      productIds: products.map((product) => product.id),
+      names: rows.map((row) => row.shadeName),
+      skus: rows.flatMap((row) => row.sku ?? []),
+    }),
+    findBenchmarkCandidates(rows.flatMap((row) => (row.benchmarks ?? []).map((benchmark) => benchmark.shade))),
+    Promise.all(items.map(async (item) => [item.code, await findActive(item.id)] as const)),
+  ]);
+  const brandNameById = new Map(brands.map((brand) => [brand.id, brand.name]));
+  return {
+    brands: new Map(brands.map((brand) => [key(brand.name), brand])),
+    products: new Map(products.map((product) => [productKey(brandNameById.get(product.brandId) ?? "", product.name), product])),
+    subCategories: new Map(items.map((item) => [item.code, item])),
+    configs: new Map(configs),
+    shades: new Set(shades.map((shade) => `${shade.productId}|${key(shade.name)}`)),
+    skus: new Set(shades.map((shade) => shade.sku)),
+    benchmarks: new Map(benchmarks.map((shade) => [shadeKey(shade.brand, shade.product, shade.name), shade])),
+  };
+}
 
-function checkComposition(row: DataInputRow) {
-  const total = (row.composition ?? []).reduce((sum, entry) => sum + entry.percentage, 0);
+/** The first row that names each brand, product, shade and SKU. A later row that disagrees with it is the one in error. */
+function readFileClaims(fileRows: FileRow[]) {
+  const firstBy = (keyOf: (data: DataInputRow) => string | undefined) => {
+    const first = new Map<string | undefined, FileRow>();
+    for (const fileRow of fileRows) {
+      const id = keyOf(fileRow.data);
+      if (!first.has(id)) first.set(id, fileRow);
+    }
+    return first;
+  };
+  return {
+    brands: firstBy((data) => key(data.brand)),
+    products: firstBy(rowProductKey),
+    shades: firstBy(rowShadeKey),
+    skus: firstBy((data) => data.sku),
+  };
+}
+
+function checkSubCategory({ subCategoryCode }: DataInputRow, existing: Existing) {
+  if (existing.subCategories.has(subCategoryCode)) return [];
+  return [issue("subCategoryCode", "UNKNOWN_SUB_CATEGORY", `Sub-category "${subCategoryCode}" does not exist`)];
+}
+
+function checkOrigin({ brand, origin }: DataInputRow, existing: Existing, claims: FileClaims) {
+  const stored = existing.brands.get(key(brand));
+  const storedOrigin = stored && (stored.isOwn ? "own" : "external");
+  const knownOrigin = storedOrigin ?? claims.brands.get(key(brand))?.data.origin;
+  if (!knownOrigin || knownOrigin === origin) return [];
+  return [issue("origin", "BRAND_ORIGIN_MISMATCH", `Brand "${brand}" is ${knownOrigin}, not ${origin}`)];
+}
+
+function checkProductFormat(data: DataInputRow, existing: Existing, claims: FileClaims) {
+  const stored = existing.products.get(rowProductKey(data));
+  const subCategory = existing.subCategories.get(data.subCategoryCode);
+  const isMismatch = stored
+    ? subCategory !== undefined && stored.productFormatItemId !== subCategory.id
+    : claims.products.get(rowProductKey(data))?.data.subCategoryCode !== data.subCategoryCode;
+  if (!isMismatch) return [];
+  return [issue("subCategoryCode", "PRODUCT_FORMAT_MISMATCH", `Product "${data.productName}" already has another sub-category`)];
+}
+
+function checkShadeName({ row, data }: FileRow, existing: Existing, claims: FileClaims) {
+  const product = existing.products.get(rowProductKey(data));
+  if (product && existing.shades.has(`${product.id}|${key(data.shadeName)}`))
+    return [issue("shadeName", "DUPLICATE_SHADE", "This shade already exists in the product")];
+  const first = claims.shades.get(rowShadeKey(data));
+  if (!first || first.row === row) return [];
+  return [issue("shadeName", "DUPLICATE_SHADE", `Same shade as row ${first.row}`)];
+}
+
+function checkSku({ row, data }: FileRow, existing: Existing, claims: FileClaims) {
+  if (!data.sku) return [];
+  if (existing.skus.has(data.sku)) return [issue("sku", "DUPLICATE_SKU", "SKU already exists")];
+  const first = claims.skus.get(data.sku);
+  if (!first || first.row === row) return [];
+  return [issue("sku", "DUPLICATE_SKU", `Same SKU as row ${first.row}`)];
+}
+
+function checkCompositionTotal(composition: CompositionItem[] = []) {
+  const total = composition.reduce((sum, entry) => sum + entry.percentage, 0);
   if (total <= 100.000001) return [];
   return [issue("composition", "COMPOSITION_OVER_100", `Composition adds up to ${total}%, the maximum is 100%`)];
 }
 
-function checkDuplicateColorant(row: DataInputRow) {
-  const seen = new Set<string>();
-  for (const entry of row.composition ?? []) {
-    if (seen.has(key(entry.name))) return [issue("composition", "DUPLICATE_COLORANT", `${entry.name} is listed more than once`)];
-    seen.add(key(entry.name));
-  }
-  return [];
+function checkDuplicateColorant(composition: CompositionItem[] = []) {
+  const names = composition.map((entry) => key(entry.name));
+  const repeated = composition.find((_, index) => names.indexOf(names[index]) !== index);
+  return repeated ? [issue("composition", "DUPLICATE_COLORANT", `${repeated.name} is listed more than once`)] : [];
 }
 
-/** The benchmark may be in the database or in this file; it must be external. A sub-category clash is only a warning. */
-function checkBenchmark(row: DataInputRow, fileShades: Map<string, FileShade>, dbBenchmarkByKey: Map<string, { isOwn: boolean; code: string }>) {
-  if (!row.benchmark) return { errors: [], warnings: [] };
-  const { brand, product, shade } = row.benchmark;
-  const target = fileShades.get(shadeKey(brand, product, shade)) ?? dbBenchmarkByKey.get(shadeKey(brand, product, shade));
-  if (!target) {
-    const message = `Benchmark "${brand} ${product} ${shade}" is not in the database or in this file`;
-    return { errors: [issue("benchmark", "BENCHMARK_NOT_FOUND", message)], warnings: [] };
-  }
-  if (target.isOwn) return { errors: [issue("benchmark", "BENCHMARK_NOT_FOUND", "A benchmark must be an external shade")], warnings: [] };
-  if (!breaksBenchmarkRule([row.subCategoryCode, target.code])) return { errors: [], warnings: [] };
-  const message = "This sub-category is not normally benchmarked against that shade's sub-category";
-  return { errors: [], warnings: [issue("benchmark", "BENCHMARK_FORMAT_NOT_ALLOWED", message)] };
+const benchmarkLabel = ({ brand, product, shade }: BenchmarkNames) => `"${brand} ${product} ${shade}"`;
+
+function checkDuplicateBenchmark(benchmarks: BenchmarkNames[]) {
+  const keys = benchmarks.map(benchmarkKey);
+  const repeated = benchmarks.find((_, index) => keys.indexOf(keys[index]) !== index);
+  return repeated ? [issue("benchmarks", "DUPLICATE_BENCHMARK", `Benchmark ${benchmarkLabel(repeated)} is listed more than once`)] : [];
 }
 
-/** Checks every row and returns every error at once. Reads only: nothing is saved. */
-async function analyze(rawRows: unknown[]) {
-  const parsed = rawRows.map((raw) => dataInputRow.safeParse(raw));
-  const rows = parsed.flatMap((result) => (result.success ? [result.data] : []));
-
-  // What the database already has: one query per kind.
-  const [dbBrands, dbItems] = await Promise.all([
-    findBrandsByNames(rows.map((row) => row.brand)),
-    listFormatItemsByCodes(rows.map((row) => row.subCategoryCode)),
-  ]);
-  const dbProducts = await findProductsByNames(
-    dbBrands.map((brand) => brand.id),
-    rows.map((row) => row.productName),
-  );
-  const [dbShades, dbBenchmarks, configs] = await Promise.all([
-    findShadesForImport({
-      productIds: dbProducts.map((product) => product.id),
-      names: rows.map((row) => row.shadeName),
-      skus: rows.flatMap((row) => (row.sku ? [row.sku] : [])),
-    }),
-    findBenchmarkCandidates(rows.flatMap((row) => (row.benchmark ? [row.benchmark.shade] : []))),
-    Promise.all([...new Set(dbItems.map((item) => item.id))].map(async (id) => [id, await findActive(id)] as const)),
-  ]);
-  const brandNameById = new Map(dbBrands.map((brand) => [brand.id, brand.name]));
-  const brandByKey = new Map(dbBrands.map((brand) => [key(brand.name), brand]));
-  const productByKey = new Map(dbProducts.map((product) => [productKey(brandNameById.get(product.brandId) ?? "", product.name), product]));
-  const itemByCode = new Map(dbItems.map((item) => [item.code, item]));
-  const configByItemId = new Map(configs);
-  const existingShades = new Set(dbShades.map((shade) => `${shade.productId}|${key(shade.name)}`));
-  const existingSkus = new Set(dbShades.flatMap((shade) => (shade.sku ? [shade.sku] : [])));
-  const dbBenchmarkByKey = new Map(dbBenchmarks.map((shade) => [shadeKey(shade.brand, shade.product, shade.name), shade]));
-
-  // What the file itself claims. A later row that repeats a claim of an earlier row is the one in error.
-  // First row of each shade: filled before the loop because a benchmark may point to a row further down.
-  const fileShades = new Map<string, FileShade>();
-  parsed.forEach((result, index) => {
-    if (!result.success) return;
-    const { brand, productName, shadeName, origin, subCategoryCode } = result.data;
-    const id = shadeKey(brand, productName, shadeName);
-    if (!fileShades.has(id)) fileShades.set(id, { row: index + 1, isOwn: origin === "own", code: subCategoryCode });
+function checkBenchmarks(benchmarks: BenchmarkNames[], findBenchmark: FindBenchmark) {
+  const notUsable = benchmarks.flatMap((benchmark) => {
+    const target = findBenchmark(benchmark);
+    if (target && !target.isOwn) return [];
+    const problem = target ? "must be an external shade" : "is not in the database or in this file";
+    return issue("benchmarks", "BENCHMARK_NOT_FOUND", `Benchmark ${benchmarkLabel(benchmark)} ${problem}`);
   });
-  const fileBrandOrigins = new Map<string, string>(); // brands not in the database: brand key -> origin of the first row
-  const fileProductCodes = new Map<string, string>(); // products not in the database: product key -> sub-category of the first row
-  const fileSkus = new Map<string, number>(); // sku -> first row
+  return [...checkDuplicateBenchmark(benchmarks), ...notUsable];
+}
 
-  const result = parsed.map((item, index): DataInputPreviewRow => {
-    const row = index + 1;
-    if (!item.success) {
-      const errors = item.error.issues.map((zodIssue) => issue(zodIssue.path.join("."), "VALIDATION_ERROR", zodIssue.message));
-      return { row, valid: false, errors, warnings: [] };
-    }
-    const data = item.data;
-    const errors: DataInputIssue[] = [];
-    const brandId = key(data.brand);
-    const productId = productKey(data.brand, data.productName);
-    const dbBrand = brandByKey.get(brandId);
-    const dbProduct = productByKey.get(productId);
-    const subCategory = itemByCode.get(data.subCategoryCode);
+function warnBenchmarkFormats(code: string, benchmarks: BenchmarkNames[], findBenchmark: FindBenchmark) {
+  return benchmarks.flatMap((benchmark) => {
+    const target = findBenchmark(benchmark);
+    if (!target || target.isOwn || !breaksBenchmarkRule([code, target.code])) return [];
+    const message = `This sub-category is not normally benchmarked against the sub-category of ${benchmarkLabel(benchmark)}`;
+    return issue("benchmarks", "BENCHMARK_FORMAT_NOT_ALLOWED", message);
+  });
+}
 
-    if (!subCategory) errors.push(issue("subCategoryCode", "UNKNOWN_SUB_CATEGORY", `Sub-category "${data.subCategoryCode}" does not exist`));
+function computeLabels(data: DataInputRow, existing: Existing): DataInputPreviewRow["computed"] {
+  const config = existing.configs.get(data.subCategoryCode);
+  if (!config) return undefined;
+  const { colorFamily, undertone, season, valueClass, chromaClass } = classifyColor(data.hex, config);
+  return {
+    colorFamily,
+    undertone,
+    season,
+    valueClass,
+    chromaClass,
+    isNewBrand: !existing.brands.has(key(data.brand)),
+    isNewProduct: !existing.products.has(rowProductKey(data)),
+  };
+}
 
-    const knownOrigin = dbBrand ? (dbBrand.isOwn ? "own" : "external") : fileBrandOrigins.get(brandId);
-    if (knownOrigin !== undefined && knownOrigin !== data.origin) {
-      errors.push(issue("origin", "BRAND_ORIGIN_MISMATCH", `Brand "${data.brand}" is ${knownOrigin}, not ${data.origin}`));
-    }
-    if (!dbBrand && !fileBrandOrigins.has(brandId)) fileBrandOrigins.set(brandId, data.origin);
+function checkRow(fileRow: FileRow, existing: Existing, claims: FileClaims): DataInputPreviewRow {
+  const { row, data } = fileRow;
+  const benchmarks = data.benchmarks ?? [];
+  // A benchmark may be another row of the file, also one further down.
+  const findBenchmark: FindBenchmark = (benchmark) => {
+    const inFile = claims.shades.get(benchmarkKey(benchmark))?.data;
+    return inFile ? { isOwn: inFile.origin === "own", code: inFile.subCategoryCode } : existing.benchmarks.get(benchmarkKey(benchmark));
+  };
+  const errors = [
+    ...checkSubCategory(data, existing),
+    ...checkOrigin(data, existing, claims),
+    ...checkProductFormat(data, existing, claims),
+    ...checkShadeName(fileRow, existing, claims),
+    ...checkSku(fileRow, existing, claims),
+    ...checkCompositionTotal(data.composition),
+    ...checkDuplicateColorant(data.composition),
+    ...checkBenchmarks(benchmarks, findBenchmark),
+  ];
+  const warnings = warnBenchmarkFormats(data.subCategoryCode, benchmarks, findBenchmark);
+  return { row, valid: errors.length === 0, errors, warnings, computed: computeLabels(data, existing) };
+}
 
-    const fileCode = fileProductCodes.get(productId);
-    const isProductMismatch = dbProduct
-      ? subCategory !== undefined && dbProduct.productFormatItemId !== subCategory.id
-      : fileCode !== undefined && fileCode !== data.subCategoryCode;
-    if (isProductMismatch) {
-      errors.push(issue("subCategoryCode", "PRODUCT_FORMAT_MISMATCH", `Product "${data.productName}" already has another sub-category`));
-    }
-    if (!dbProduct && !fileProductCodes.has(productId)) fileProductCodes.set(productId, data.subCategoryCode);
+async function analyze(rawRows: unknown[]) {
+  const parsed = rawRows.map((raw, index) => ({ row: index + 1, result: dataInputRow.safeParse(raw) }));
+  const fileRows = parsed.flatMap(({ row, result }) => (result.success ? [{ row, data: result.data }] : []));
+  const rows = fileRows.map((fileRow) => fileRow.data);
+  const existing = await loadExisting(rows);
+  const claims = readFileClaims(fileRows);
 
-    const firstShadeRow = fileShades.get(shadeKey(data.brand, data.productName, data.shadeName))?.row;
-    if (dbProduct && existingShades.has(`${dbProduct.id}|${key(data.shadeName)}`)) {
-      errors.push(issue("shadeName", "DUPLICATE_SHADE", "This shade already exists in the product"));
-    } else if (firstShadeRow !== undefined && firstShadeRow !== row) {
-      errors.push(issue("shadeName", "DUPLICATE_SHADE", `Same shade as row ${firstShadeRow}`));
-    }
-
-    if (data.sku) {
-      const firstSkuRow = fileSkus.get(data.sku);
-      if (existingSkus.has(data.sku)) errors.push(issue("sku", "DUPLICATE_SKU", "SKU already exists"));
-      else if (firstSkuRow !== undefined) errors.push(issue("sku", "DUPLICATE_SKU", `Same SKU as row ${firstSkuRow}`));
-      if (firstSkuRow === undefined) fileSkus.set(data.sku, row);
-    }
-
-    errors.push(...checkComposition(data), ...checkDuplicateColorant(data));
-    const benchmark = checkBenchmark(data, fileShades, dbBenchmarkByKey);
-    errors.push(...benchmark.errors);
-
-    const config = subCategory && configByItemId.get(subCategory.id);
-    const labels = config && classifyColor(data.hex, config);
-    const computed = labels && {
-      colorFamily: labels.colorFamily,
-      undertone: labels.undertone,
-      season: labels.season,
-      valueClass: labels.valueClass,
-      chromaClass: labels.chromaClass,
-      isNewBrand: !dbBrand,
-      isNewProduct: !dbProduct,
-    };
-    return { row, valid: errors.length === 0, errors, warnings: benchmark.warnings, computed };
+  const checked = parsed.map(({ row, result }): DataInputPreviewRow => {
+    if (result.success) return checkRow({ row, data: result.data }, existing, claims);
+    const errors = result.error.issues.map((zodIssue) => issue(zodIssue.path.join("."), "VALIDATION_ERROR", zodIssue.message));
+    return { row, valid: false, errors, warnings: [] };
   });
 
   const preview: DataInputPreviewResponse = {
-    valid: result.every((row) => row.valid),
-    rowCount: result.length,
-    validCount: result.filter((row) => row.valid).length,
-    newBrandCount: new Set(rows.filter((data) => !brandByKey.has(key(data.brand))).map((data) => key(data.brand))).size,
-    newProductCount: new Set(rows.map((data) => productKey(data.brand, data.productName)).filter((id) => !productByKey.has(id))).size,
-    rows: result,
+    valid: checked.every((row) => row.valid),
+    rowCount: checked.length,
+    validCount: checked.filter((row) => row.valid).length,
+    newBrandCount: [...claims.brands.keys()].filter((id) => id && !existing.brands.has(id)).length,
+    newProductCount: [...claims.products.keys()].filter((id) => id && !existing.products.has(id)).length,
+    rows: checked,
   };
-  return { preview, rows, brandByKey, productByKey, itemByCode, configByItemId, dbBenchmarkByKey };
+  return { preview, rows, existing };
 }
 
 /** Checks every row and returns every error at once. Reads only: nothing is saved. */
@@ -183,61 +240,93 @@ export async function previewDataInput(rawRows: unknown[]): Promise<DataInputPre
 
 /** Saves everything or nothing: it checks all rows again, then creates brands, products, shades and benchmarks in one transaction. */
 export async function commitDataInput(rawRows: unknown[], user: AuthUser): Promise<DataInputCommitResponse> {
-  const { preview, rows, brandByKey, productByKey, itemByCode, configByItemId, dbBenchmarkByKey } = await analyze(rawRows);
+  const { preview, rows, existing } = await analyze(rawRows);
   if (!preview.valid) fail("BUSINESS_RULE", "Import contains invalid rows. Preview and correct all rows before committing.", "IMPORT_INVALID");
-  const photoKeys = new Set(rows.flatMap((row) => [row.lipPhotoKey, row.swatchPhotoKey]).filter((value) => value !== undefined));
+  const photoKeys = new Set(rows.flatMap((row) => [row.lipPhotoKey ?? [], row.swatchPhotoKey ?? []].flat()));
   await Promise.all([...photoKeys].map((photoKey) => verifyUpload(photoKey, "shade-photo")));
 
   // shortcut: two people creating the same new brand or product at once hit the unique index and one fails; retry then.
   return db.transaction(async (tx) => {
-    const brandIds = new Map([...brandByKey].map(([id, brand]) => [id, brand.id]));
-    const productIds = new Map([...productByKey].map(([id, product]) => [id, product.id]));
+    const brandIds = new Map([...existing.brands].map(([id, brand]) => [id, brand.id]));
+    const productIds = new Map([...existing.products].map(([id, product]) => [id, product.id]));
     const shadeIds = new Map<string, string>();
-    let createdBrands = 0;
-    let createdProducts = 0;
 
     for (const row of rows) {
-      const subCategory = itemByCode.get(row.subCategoryCode);
-      const config = subCategory && configByItemId.get(subCategory.id);
-      if (!subCategory || !config) fail("BUSINESS_RULE", `Sub-category "${row.subCategoryCode}" has no active config`, "UNKNOWN_SUB_CATEGORY");
+      const { origin, brand, productName, subCategoryCode, shadeName, benchmarks: _benchmarks, ...fields } = row;
+      const subCategory = existing.subCategories.get(subCategoryCode);
+      const config = existing.configs.get(subCategoryCode);
+      if (!subCategory || !config) fail("BUSINESS_RULE", `Sub-category "${subCategoryCode}" has no active config`, "UNKNOWN_SUB_CATEGORY");
 
-      let brandId = brandIds.get(key(row.brand));
-      if (!brandId) {
-        brandId = (await createBrand(tx, { name: row.brand, isOwn: row.origin === "own" })).id;
-        brandIds.set(key(row.brand), brandId);
-        createdBrands++;
-      }
-      let productId = productIds.get(productKey(row.brand, row.productName));
-      if (!productId) {
-        productId = (await createProduct(tx, { brandId, productFormatItemId: subCategory.id, name: row.productName })).id;
-        productIds.set(productKey(row.brand, row.productName), productId);
-        createdProducts++;
-      }
-      const shadeId = await createClassifiedShade(tx, {
-        productId,
-        name: row.shadeName,
-        sku: row.sku,
-        hex: row.hex,
-        ingredientsInci: row.ingredientsInci,
-        mayContain: row.mayContain,
-        composition: row.composition,
-        lipPhotoKey: row.lipPhotoKey,
-        swatchPhotoKey: row.swatchPhotoKey,
-        ...classifyColor(row.hex, config),
-        createdBy: user.id,
-      });
-      shadeIds.set(shadeKey(row.brand, row.productName, row.shadeName), shadeId);
+      const brandId = brandIds.get(key(brand)) ?? (await createBrand(tx, { name: brand, isOwn: origin === "own" })).id;
+      brandIds.set(key(brand), brandId);
+      const productId =
+        productIds.get(rowProductKey(row)) ?? (await createProduct(tx, { brandId, productFormatItemId: subCategory.id, name: productName })).id;
+      productIds.set(rowProductKey(row), productId);
+
+      const labels = classifyColor(row.hex, config);
+      const shadeId = await createClassifiedShade(tx, { ...fields, productId, name: shadeName, ...labels, createdBy: user.id });
+      shadeIds.set(rowShadeKey(row), shadeId);
     }
 
     // Benchmarks last: a row may point to a shade that comes later in the file.
     const links = rows.flatMap((row) => {
-      if (!row.benchmark) return [];
-      const { brand, product, shade } = row.benchmark;
-      const benchmarkShadeId = shadeIds.get(shadeKey(brand, product, shade)) ?? dbBenchmarkByKey.get(shadeKey(brand, product, shade))?.id;
-      const shadeId = shadeIds.get(shadeKey(row.brand, row.productName, row.shadeName));
-      return shadeId && benchmarkShadeId ? [{ shadeId, benchmarkShadeId }] : [];
+      const shadeId = shadeIds.get(rowShadeKey(row));
+      return (row.benchmarks ?? []).flatMap((benchmark) => {
+        const id = benchmarkKey(benchmark);
+        const benchmarkShadeId = shadeIds.get(id) ?? existing.benchmarks.get(id)?.id;
+        return shadeId && benchmarkShadeId ? [{ shadeId, benchmarkShadeId }] : [];
+      });
     });
     await createBenchmarks(tx, links);
-    return { imported: rows.length, createdBrands, createdProducts };
+    return { imported: rows.length, createdBrands: preview.newBrandCount, createdProducts: preview.newProductCount };
   });
+}
+
+/** Numbers and labels of a HEX. Without active rules the labels are empty, as the old ones no longer fit the color. */
+function colorValues(hex: string, config: ClassificationConfig | null) {
+  if (!config) {
+    const noLabels = { undertone: null, season: null, hueMunsell: null, colorFamily: null, colorSub: null, valueClass: null, chromaClass: null };
+    return { ...colorMetrics(hex), ...noLabels };
+  }
+  const { undertone, season, ...values } = classifyColor(hex, config);
+  // The config service only accepts undertone and season labels that are enum values.
+  return { ...values, undertone: undertone as Undertone | null, season: season as Season | null };
+}
+
+async function checkUniqueShade(id: string, productId: string, { name, sku }: ShadePatch) {
+  const matches = await findShadesForImport({ productIds: [productId], names: name ? [name] : [], skus: sku ? [sku] : [] });
+  const others = matches.filter((shade) => shade.id !== id);
+  if (name && others.some((shade) => shade.productId === productId && key(shade.name) === key(name)))
+    fail("CONFLICT", "This shade name already exists in the product", "DUPLICATE_SHADE");
+  if (sku && others.some((shade) => shade.sku === sku)) fail("CONFLICT", "SKU already exists", "DUPLICATE_SKU");
+}
+
+function failOnIssue(issues: DataInputIssue[]) {
+  if (issues.length > 0) fail("BUSINESS_RULE", issues[0].message, issues[0].reason);
+}
+
+async function findBenchmarkIds(benchmarks: BenchmarkNames[]) {
+  const candidates = await findBenchmarkCandidates(benchmarks.map((benchmark) => benchmark.shade));
+  const candidateByKey = new Map(candidates.map((shade) => [shadeKey(shade.brand, shade.product, shade.name), shade]));
+  failOnIssue(checkBenchmarks(benchmarks, (benchmark) => candidateByKey.get(benchmarkKey(benchmark))));
+  return benchmarks.flatMap((benchmark) => candidateByKey.get(benchmarkKey(benchmark))?.id ?? []);
+}
+
+/** Manage Database: edits one shade. A new HEX gets new numbers and new labels from the active rules of its category. */
+export async function editShade(id: string, { benchmarks, ...input }: ShadePatch, user: AuthUser) {
+  const shade = await findShade(id, user.role);
+  if (!shade.brand.isOwn && input.composition?.length) fail("BUSINESS_RULE", "Composition is only allowed for own brands", "EXTERNAL_COMPOSITION");
+  if (!shade.brand.isOwn && benchmarks?.length) fail("BUSINESS_RULE", "Only a shade of an own brand can have benchmarks", "BENCHMARK_DIRECTION");
+  // The schema already checked the total.
+  failOnIssue(checkDuplicateColorant(input.composition));
+  await checkUniqueShade(id, shade.productId, input);
+  const benchmarkIds = benchmarks && (await findBenchmarkIds(benchmarks));
+  for (const photoKey of [input.lipPhotoKey, input.swatchPhotoKey]) if (photoKey) await verifyUpload(photoKey, "shade-photo");
+
+  const config = await findActiveOrNull(shade.formatItem.id);
+  await db.transaction(async (tx) => {
+    await updateShade(tx, id, { ...input, ...(input.hex ? colorValues(input.hex, config) : {}) });
+    if (benchmarkIds) await replaceBenchmarks(tx, id, benchmarkIds);
+  });
+  return findShade(id, user.role);
 }

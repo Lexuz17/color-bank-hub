@@ -30,7 +30,7 @@ export function ConfigPreview({ items, view, draft, active, dirty }: Props) {
 
   return (
     <section className="rounded-md border bg-card">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
+      <header className="flex items-center justify-between gap-4 border-b px-4 py-2">
         <div>
           <h3 className="text-sm font-medium">Preview</h3>
           {dirty && (
@@ -40,7 +40,7 @@ export function ConfigPreview({ items, view, draft, active, dirty }: Props) {
           )}
         </div>
         <Select value={itemId === null ? null : String(itemId)} onValueChange={(value) => value && setItemId(Number(value))}>
-          <SelectTrigger size="sm" className="w-44" aria-label="Sub-category to preview">
+          <SelectTrigger size="sm" className="w-44 shrink-0" aria-label="Sub-category to preview">
             <SelectValue>{() => items.find((item) => item.id === itemId)?.name ?? "Sub-category"}</SelectValue>
           </SelectTrigger>
           <SelectContent>
@@ -52,7 +52,8 @@ export function ConfigPreview({ items, view, draft, active, dirty }: Props) {
           </SelectContent>
         </Select>
       </header>
-      <div className="h-140">
+      {/* As tall as the screen allows under the page header, so it stays in view while the rules scroll. */}
+      <div className="h-[clamp(18rem,calc(100dvh-16rem),35rem)]">
         <ShadeMap
           shades={list}
           view={view}

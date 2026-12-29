@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { type ApiIssue, hex, name } from "./common.js";
+import { benchmarkNames } from "./shade.js";
 
 const origin = z.preprocess(
   (value) => (typeof value === "string" ? value.trim().toLowerCase() : value),
@@ -21,7 +22,7 @@ export const dataInputRow = z
       .array(z.object({ name, percentage: z.number().min(0).max(100) }).strict())
       .max(100)
       .optional(),
-    benchmark: z.object({ brand: name, product: name, shade: name }).strict().optional(),
+    benchmarks: z.array(benchmarkNames).max(20).optional(),
     lipPhotoKey: z.string().max(500).optional(),
     swatchPhotoKey: z.string().max(500).optional(),
   })

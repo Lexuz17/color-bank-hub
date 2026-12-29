@@ -1,23 +1,58 @@
-import { and, asc, desc, eq, ilike, inArray, isNotNull, ne, or, count, getTableColumns, sql, type SQL } from "drizzle-orm";
-import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { db } from "#api/lib/db.js";
-import { brands, products, productFormatItems, shadeBenchmarks, shades } from "@color-bank-hub/db";
-import type { ShadeInput, ShadeQuery } from "@color-bank-hub/contracts/shade";
-import { fail } from "#api/core/errors.js";
-import { colorMetrics } from "@color-bank-hub/contracts/color";
 import type { classifyColor } from "@color-bank-hub/contracts/color-classification";
+import { searchWords } from "@color-bank-hub/contracts/common";
+import type { ShadeInput, ShadeQuery } from "@color-bank-hub/contracts/shade";
+import { brands, productFormatItems, products, shadeBenchmarks, shades } from "@color-bank-hub/db";
+import { and, asc, count, desc, eq, getTableColumns, ilike, inArray, isNotNull, ne, or, type SQL, sql } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import { db, type Executor } from "#api/lib/db.js";
 
-type Executor = Parameters<Parameters<typeof db.transaction>[0]>[0];
-// Composition is returned only on own-brand detail records, never on external products.
-const view = {
-  shade: getTableColumns(shades),
-  product: getTableColumns(products),
-  brand: getTableColumns(brands),
-  formatItem: getTableColumns(productFormatItems),
+type Lch = { lchL: number; lchC: number; lchH: number };
+
+// Composition is confidential: only findShade reads it, and the service decides who sees it.
+const { composition, ...publicColumns } = getTableColumns(shades);
+
+function selectShades() {
+  return db
+    .select({
+      shade: publicColumns,
+      product: getTableColumns(products),
+      brand: getTableColumns(brands),
+      formatItem: getTableColumns(productFormatItems),
+    })
+    .from(shades)
+    .innerJoin(products, eq(products.id, shades.productId))
+    .innerJoin(brands, eq(brands.id, products.brandId))
+    .innerJoin(productFormatItems, eq(productFormatItems.id, products.productFormatItemId));
+}
+
+type ShadeRow = Awaited<ReturnType<typeof selectShades>>[number];
+const toShade = ({ shade, product, brand, formatItem }: ShadeRow) => ({ ...shade, product, brand, formatItem });
+
+const sortColumns = {
+  brand: brands.name,
+  product: products.name,
+  format: productFormatItems.name,
+  name: shades.name,
+  sku: shades.sku,
+  undertone: shades.undertone,
+  season: shades.season,
+  hueMunsell: shades.hueMunsell,
+  colorFamily: shades.colorFamily,
+  valueClass: shades.valueClass,
+  chromaClass: shades.chromaClass,
+  createdAt: shades.createdAt,
+  hue: shades.hslH,
+  lightness: shades.hslL,
+  lchL: shades.lchL,
+  lchC: shades.lchC,
+  lchH: shades.lchH,
+  labA: shades.labA,
+  labB: shades.labB,
 };
-export async function listShades(query: ShadeQuery) {
+
+function shadeFilters(query: ShadeQuery) {
   const anyOf = (column: AnyPgColumn, values?: string[]) => (values?.length ? inArray(column, values) : undefined);
-  const filters: (SQL | undefined)[] = [
+  return [
     query.brandId ? eq(brands.id, query.brandId) : undefined,
     query.productId ? eq(products.id, query.productId) : undefined,
     query.productFormatId ? eq(productFormatItems.productFormatId, query.productFormatId) : undefined,
@@ -32,43 +67,29 @@ export async function listShades(query: ShadeQuery) {
     anyOf(shades.colorFamily, query.colorFamilies),
     anyOf(shades.valueClass, query.valueClasses),
     anyOf(shades.chromaClass, query.chromaClasses),
+    query.origin ? eq(brands.isOwn, query.origin === "own") : undefined,
+    query.search ? searchFilter(query.search) : undefined,
   ];
-  if (query.search) {
-    const pattern = `%${query.search.replace(/[\\%_]/g, "\\$&")}%`;
-    filters.push(or(ilike(shades.name, pattern), ilike(shades.sku, pattern), ilike(products.name, pattern), ilike(brands.name, pattern)));
-  }
-  const where = and(...filters);
-  const sortColumn = {
-    brand: brands.name,
-    product: products.name,
-    format: productFormatItems.name,
-    name: shades.name,
-    sku: shades.sku,
-    undertone: shades.undertone,
-    season: shades.season,
-    hueMunsell: shades.hueMunsell,
-    colorFamily: shades.colorFamily,
-    valueClass: shades.valueClass,
-    chromaClass: shades.chromaClass,
-    createdAt: shades.createdAt,
-    hue: shades.hslH,
-    lightness: shades.hslL,
-    lchL: shades.lchL,
-    lchC: shades.lchC,
-    lchH: shades.lchH,
-    labA: shades.labA,
-    labB: shades.labB,
-  }[query.sort];
+}
+
+/** Every word may be in another column: "2aN Rosy" is a brand and a shade. */
+function searchFilter(search: string) {
+  return and(
+    ...searchWords(search).map((word) => {
+      const pattern = `%${word.replace(/[\\%_]/g, "\\$&")}%`;
+      return or(ilike(shades.name, pattern), ilike(shades.sku, pattern), ilike(products.name, pattern), ilike(brands.name, pattern));
+    }),
+  );
+}
+
+export async function listShades(query: ShadeQuery) {
+  const where = and(...shadeFilters(query));
   const order = query.direction === "asc" ? asc : desc;
-  const [rows, totals] = await Promise.all([
-    db
-      .select(view)
-      .from(shades)
-      .innerJoin(products, eq(products.id, shades.productId))
-      .innerJoin(brands, eq(brands.id, products.brandId))
-      .innerJoin(productFormatItems, eq(productFormatItems.id, products.productFormatItemId))
+  const formatOrder = query.sort === "format" ? [] : [asc(productFormatItems.sortOrder)];
+  const [rows, [total]] = await Promise.all([
+    selectShades()
       .where(where)
-      .orderBy(...(query.sort === "format" ? [] : [asc(productFormatItems.sortOrder)]), order(sortColumn), asc(shades.id))
+      .orderBy(...formatOrder, order(sortColumns[query.sort]), asc(shades.id))
       .limit(query.pageSize)
       .offset((query.page - 1) * query.pageSize),
     db
@@ -79,217 +100,117 @@ export async function listShades(query: ShadeQuery) {
       .innerJoin(productFormatItems, eq(productFormatItems.id, products.productFormatItemId))
       .where(where),
   ]);
-  const links = await listBenchmarkLinks(rows.map(({ shade }) => shade.id));
+  const benchmarksOf = await listBenchmarks(rows.map(({ shade }) => shade.id));
   return {
-    items: rows.map(({ shade, product, brand, formatItem }) => {
-      const { composition: _composition, ...publicShade } = shade;
-      return {
-        ...publicShade,
-        product,
-        brand,
-        formatItem,
-        benchmarkedTo: links.benchmarkedTo.get(shade.id) ?? [],
-        benchmarkFor: links.benchmarkFor.get(shade.id) ?? [],
-      };
-    }),
-    pagination: {
-      page: query.page,
-      pageSize: query.pageSize,
-      total: totals[0].count,
-    },
+    items: rows.map((row) => ({ ...toShade(row), ...benchmarksOf(row.shade.id) })),
+    pagination: { page: query.page, pageSize: query.pageSize, total: total.count },
   };
 }
 
-/**
- * The 8 nearest shades on two factors only, hue and lightness (brief: not ΔE). No cut-off, so the list is never empty.
- * Score = hue gap / 15 + lightness gap / 8: 15° of hue weighs as much as 8 of lightness. Near-gray targets use lightness only.
- */
-export async function findSimilarShades(target: { productId: string; codes: string[]; lchL: number; lchC: number; lchH: number }) {
+/** The score of colorDistance() in contracts/color.ts, as SQL: lower is more similar. Null for a shade without LCh values. */
+function similarity(target: Lch) {
   const hueGap = sql`least(abs(${shades.lchH} - ${target.lchH}), 360 - abs(${shades.lchH} - ${target.lchH}))`;
   const lightnessGap = sql`abs(${shades.lchL} - ${target.lchL})`;
-  const grayish = target.lchC < 10;
-  const distance = grayish ? lightnessGap : sql`${hueGap} / 15 + ${lightnessGap} / 8`;
+  const isGrayish = target.lchC < 10;
+  return isGrayish ? lightnessGap : sql`${hueGap} / 15 + ${lightnessGap} / 8`;
+}
+
+async function listNearest(target: Lch, limit: number, ...filters: (SQL | undefined)[]) {
+  const distance = similarity(target);
+  const rows = await selectShades()
+    .where(and(...filters, sql`${distance} is not null`))
+    .orderBy(asc(distance), asc(shades.id))
+    .limit(limit);
+  return rows.map(toShade);
+}
+
+export function findNearestShades(target: Lch, filters: { isOwn: boolean; productFormatItemId: number | undefined }) {
+  return listNearest(
+    target,
+    5,
+    eq(brands.isOwn, filters.isOwn),
+    filters.productFormatItemId ? eq(products.productFormatItemId, filters.productFormatItemId) : undefined,
+  );
+}
+
+export function findSimilarShades(target: Lch & { productId: string; codes: string[] }) {
+  return listNearest(target, 8, inArray(productFormatItems.code, target.codes), ne(shades.productId, target.productId));
+}
+
+async function distinctValues<T extends AnyPgColumn>(column: T) {
   const rows = await db
-    .select(view)
+    .selectDistinct({ value: column })
     .from(shades)
     .innerJoin(products, eq(products.id, shades.productId))
     .innerJoin(brands, eq(brands.id, products.brandId))
     .innerJoin(productFormatItems, eq(productFormatItems.id, products.productFormatItemId))
-    .where(and(inArray(productFormatItems.code, target.codes), ne(shades.productId, target.productId), sql`${distance} is not null`))
-    .orderBy(asc(distance), asc(shades.id))
-    .limit(8);
-  return rows.map(({ shade, product, brand, formatItem }) => {
-    const { composition: _composition, ...publicShade } = shade;
-    return { ...publicShade, product, brand, formatItem };
-  });
+    .where(isNotNull(column))
+    .orderBy(asc(column));
+  return rows.map((row) => row.value as T["_"]["data"]);
 }
 
 export async function listShadeFilterOptions() {
-  const [
-    brandsResult,
-    productsResult,
-    formatsResult,
-    undertonesResult,
-    seasonsResult,
-    hueMunsellsResult,
-    familiesResult,
-    valuesResult,
-    chromasResult,
-  ] = await Promise.all([
-    db
-      .selectDistinct({ value: brands.name })
-      .from(shades)
-      .innerJoin(products, eq(products.id, shades.productId))
-      .innerJoin(brands, eq(brands.id, products.brandId))
-      .orderBy(asc(brands.name)),
-    db.selectDistinct({ value: products.name }).from(shades).innerJoin(products, eq(products.id, shades.productId)).orderBy(asc(products.name)),
-    db
-      .selectDistinct({ value: productFormatItems.name })
-      .from(shades)
-      .innerJoin(products, eq(products.id, shades.productId))
-      .innerJoin(productFormatItems, eq(productFormatItems.id, products.productFormatItemId))
-      .orderBy(asc(productFormatItems.name)),
-    db.selectDistinct({ value: shades.undertone }).from(shades).where(isNotNull(shades.undertone)).orderBy(asc(shades.undertone)),
-    db.selectDistinct({ value: shades.season }).from(shades).where(isNotNull(shades.season)).orderBy(asc(shades.season)),
-    db.selectDistinct({ value: shades.hueMunsell }).from(shades).where(isNotNull(shades.hueMunsell)).orderBy(asc(shades.hueMunsell)),
-    db.selectDistinct({ value: shades.colorFamily }).from(shades).where(isNotNull(shades.colorFamily)).orderBy(asc(shades.colorFamily)),
-    db.selectDistinct({ value: shades.valueClass }).from(shades).where(isNotNull(shades.valueClass)).orderBy(asc(shades.valueClass)),
-    db.selectDistinct({ value: shades.chromaClass }).from(shades).where(isNotNull(shades.chromaClass)).orderBy(asc(shades.chromaClass)),
+  const [brandNames, productNames, formatNames, undertones, seasons, hueMunsells, colorFamilies, valueClasses, chromaClasses] = await Promise.all([
+    distinctValues(brands.name),
+    distinctValues(products.name),
+    distinctValues(productFormatItems.name),
+    distinctValues(shades.undertone),
+    distinctValues(shades.season),
+    distinctValues(shades.hueMunsell),
+    distinctValues(shades.colorFamily),
+    distinctValues(shades.valueClass),
+    distinctValues(shades.chromaClass),
   ]);
-  const nonNull = <T>(rows: { value: T | null }[]) => rows.map(({ value }) => value).filter((value): value is T => value !== null);
-  return {
-    brandNames: nonNull(brandsResult),
-    productNames: nonNull(productsResult),
-    formatNames: nonNull(formatsResult),
-    undertones: nonNull(undertonesResult),
-    seasons: nonNull(seasonsResult),
-    hueMunsells: nonNull(hueMunsellsResult),
-    colorFamilies: nonNull(familiesResult),
-    valueClasses: nonNull(valuesResult),
-    chromaClasses: nonNull(chromasResult),
-  };
+  return { brandNames, productNames, formatNames, undertones, seasons, hueMunsells, colorFamilies, valueClasses, chromaClasses };
 }
 
 export async function listShadesByIds(ids: string[]) {
-  const rows = await db
-    .select(view)
-    .from(shades)
-    .innerJoin(products, eq(products.id, shades.productId))
-    .innerJoin(brands, eq(brands.id, products.brandId))
-    .innerJoin(productFormatItems, eq(productFormatItems.id, products.productFormatItemId))
-    .where(inArray(shades.id, ids));
-  return rows.map(({ shade, product, brand, formatItem }) => {
-    const { composition: _composition, ...publicShade } = shade;
-    return { ...publicShade, product, brand, formatItem };
-  });
+  const rows = await selectShades().where(inArray(shades.id, ids));
+  return rows.map(toShade);
 }
 
 export async function findShade(id: string) {
-  const [row] = await db
-    .select(view)
-    .from(shades)
-    .innerJoin(products, eq(products.id, shades.productId))
-    .innerJoin(brands, eq(brands.id, products.brandId))
-    .innerJoin(productFormatItems, eq(productFormatItems.id, products.productFormatItemId))
-    .where(eq(shades.id, id));
-  if (!row) fail("NOT_FOUND", "Shade not found", "SHADE_NOT_FOUND");
-  const { composition, ...publicShade } = row.shade;
-  const [benchmarkedTo, benchmarkFor] = await Promise.all([
-    linkedShades(shadeBenchmarks.shadeId, shadeBenchmarks.benchmarkShadeId, id),
-    linkedShades(shadeBenchmarks.benchmarkShadeId, shadeBenchmarks.shadeId, id),
+  const [[row], [formula], benchmarksOf] = await Promise.all([
+    selectShades().where(eq(shades.id, id)),
+    db.select({ composition }).from(shades).where(eq(shades.id, id)),
+    listBenchmarks([id]),
   ]);
-  return {
-    ...publicShade,
-    ...(row.brand.isOwn ? { composition } : {}),
-    product: row.product,
-    brand: row.brand,
-    formatItem: row.formatItem,
-    benchmarkedTo,
-    benchmarkFor,
-  };
+  return row && { ...toShade(row), ...formula, ...benchmarksOf(id) };
 }
 
-async function listBenchmarkLinks(ids: string[]) {
-  const benchmarkedTo = new Map<string, { id: string; name: string; product: string; brand: string }[]>();
-  const benchmarkFor = new Map<string, { id: string; name: string; product: string; brand: string }[]>();
-  if (ids.length === 0) return { benchmarkedTo, benchmarkFor };
-  const rows = await db
-    .select({
-      shadeId: shadeBenchmarks.shadeId,
-      benchmarkShadeId: shadeBenchmarks.benchmarkShadeId,
-    })
-    .from(shadeBenchmarks)
-    .where(or(inArray(shadeBenchmarks.shadeId, ids), inArray(shadeBenchmarks.benchmarkShadeId, ids)));
-  const linkedIds = [...new Set(rows.flatMap((row) => [row.shadeId, row.benchmarkShadeId]))];
-  const linked = linkedIds.length
-    ? await db
-        .select({ id: shades.id, name: shades.name, product: products.name, brand: brands.name })
-        .from(shades)
-        .innerJoin(products, eq(products.id, shades.productId))
-        .innerJoin(brands, eq(brands.id, products.brandId))
-        .where(inArray(shades.id, linkedIds))
-    : [];
-  const byId = new Map(linked.map((shade) => [shade.id, shade]));
-  const add = (map: typeof benchmarkedTo, key: string, otherId: string) => {
-    const other = byId.get(otherId);
-    if (other) map.set(key, [...(map.get(key) ?? []), other]);
-  };
-  for (const { shadeId, benchmarkShadeId } of rows) {
-    if (ids.includes(shadeId)) add(benchmarkedTo, shadeId, benchmarkShadeId);
-    if (ids.includes(benchmarkShadeId)) add(benchmarkFor, benchmarkShadeId, shadeId);
-  }
-  return { benchmarkedTo, benchmarkFor };
+/** Returns a lookup: the benchmarks of one of these shades, in both directions. */
+async function listBenchmarks(ids: string[]) {
+  const [to, from] = await Promise.all([
+    linkedShades(shadeBenchmarks.shadeId, shadeBenchmarks.benchmarkShadeId, ids),
+    linkedShades(shadeBenchmarks.benchmarkShadeId, shadeBenchmarks.shadeId, ids),
+  ]);
+  return (id: string) => ({
+    benchmarkedTo: to.filter((link) => link.ownId === id).map((link) => link.shade),
+    benchmarkFor: from.filter((link) => link.ownId === id).map((link) => link.shade),
+  });
 }
 
-function linkedShades(own: AnyPgColumn, other: AnyPgColumn, id: string) {
+function linkedShades(own: AnyPgColumn, other: AnyPgColumn, ids: string[]) {
   return db
-    .select({
-      id: shades.id,
-      name: shades.name,
-      product: products.name,
-      brand: brands.name,
-    })
+    .select({ ownId: own, shade: { id: shades.id, name: shades.name, product: products.name, brand: brands.name } })
     .from(shadeBenchmarks)
     .innerJoin(shades, eq(shades.id, other))
     .innerJoin(products, eq(products.id, shades.productId))
     .innerJoin(brands, eq(brands.id, products.brandId))
-    .where(eq(own, id))
+    .where(inArray(own, ids))
     .orderBy(asc(brands.name), asc(shades.name));
 }
 
-export async function updateShade(id: string, input: Partial<Omit<ShadeInput, "productId">>) {
-  return db.transaction(async (tx) => {
-    const [existing] = await tx.select().from(shades).where(eq(shades.id, id)).for("update");
-    if (!existing) fail("NOT_FOUND", "Shade not found", "SHADE_NOT_FOUND");
-    const [product] = await tx
-      .select({ isOwn: brands.isOwn })
-      .from(products)
-      .innerJoin(brands, eq(brands.id, products.brandId))
-      .where(eq(products.id, existing.productId));
-    if (input.composition && !product.isOwn) fail("BUSINESS_RULE", "Composition is only allowed for own brands", "EXTERNAL_COMPOSITION");
-    const [row] = await tx
-      .update(shades)
-      .set({
-        ...input,
-        ...(input.hex
-          ? {
-              ...colorMetrics(input.hex),
-              undertone: null,
-              season: null,
-              hueMunsell: null,
-              colorFamily: null,
-              colorSub: null,
-              valueClass: null,
-              chromaClass: null,
-              depthLevel: null,
-            }
-          : {}),
-      })
-      .where(eq(shades.id, id))
-      .returning();
-    const { composition, ...publicShade } = row;
-    return { ...publicShade, ...(product.isOwn ? { composition } : {}) };
-  });
+export async function updateShade(tx: Executor, id: string, values: Partial<typeof shades.$inferInsert>) {
+  await tx.update(shades).set(values).where(eq(shades.id, id));
+}
+
+export async function replaceBenchmarks(tx: Executor, shadeId: string, benchmarkShadeIds: string[]) {
+  await tx.delete(shadeBenchmarks).where(eq(shadeBenchmarks.shadeId, shadeId));
+  await createBenchmarks(
+    tx,
+    benchmarkShadeIds.map((benchmarkShadeId) => ({ shadeId, benchmarkShadeId })),
+  );
 }
 
 export async function countInFormatItem(ids: string[], productFormatItemId: number) {
@@ -325,7 +246,7 @@ export async function findShadesForImport(input: { productIds: string[]; names: 
   const sameSku = input.skus.length ? inArray(shades.sku, input.skus) : undefined;
   const where = or(sameName, sameSku);
   if (!where) return [];
-  return db.select({ productId: shades.productId, name: shades.name, sku: shades.sku }).from(shades).where(where);
+  return db.select({ id: shades.id, productId: shades.productId, name: shades.name, sku: shades.sku }).from(shades).where(where);
 }
 
 export async function findBenchmarkCandidates(names: string[]) {

@@ -1,10 +1,40 @@
 import type { ListReportsRequest, ReportStatus } from "@color-bank-hub/contracts/report";
 import { auditLogs, brands, products, reports, shades, users } from "@color-bank-hub/db";
-import { and, asc, count, desc, eq, getTableColumns, lt, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, getTableColumns, ilike, lt, or, sql } from "drizzle-orm";
 import { db } from "#api/lib/db.js";
 
-export async function listReports(query: ListReportsRequest, reporterId?: string) {
-  const where = and(query.status ? eq(reports.status, query.status) : undefined, reporterId ? eq(reports.reporterId, reporterId) : undefined);
+function sharedFilters(query: ListReportsRequest, reporterId: string | null) {
+  return [
+    reporterId ? eq(reports.reporterId, reporterId) : undefined,
+    query.priority ? eq(reports.priority, query.priority) : undefined,
+    query.search ? searchFilter(query.search) : undefined,
+    // The day in the users' time zone: created_at is an instant and the database runs in UTC.
+    query.reportedFrom ? sql`(${reports.createdAt} at time zone 'Asia/Jakarta')::date >= ${query.reportedFrom}` : undefined,
+    query.reportedTo ? sql`(${reports.createdAt} at time zone 'Asia/Jakarta')::date <= ${query.reportedTo}` : undefined,
+  ];
+}
+
+function searchFilter(search: string) {
+  const pattern = `%${search.replace(/[\\%_]/g, "\\$&")}%`;
+  return or(
+    ilike(reports.description, pattern),
+    ilike(brands.name, pattern),
+    ilike(products.name, pattern),
+    ilike(shades.name, pattern),
+    ilike(shades.sku, pattern),
+  );
+}
+
+function statusFilter(status: ListReportsRequest["status"]) {
+  return status ? eq(reports.status, status) : undefined;
+}
+
+function issueFilter(issueType: ListReportsRequest["issueType"]) {
+  return issueType ? eq(reports.issueType, issueType) : undefined;
+}
+
+export async function listReports(query: ListReportsRequest, reporterId: string | null) {
+  const where = and(...sharedFilters(query, reporterId), statusFilter(query.status), issueFilter(query.issueType));
   const [items, total] = await Promise.all([
     db
       .select({
@@ -23,7 +53,13 @@ export async function listReports(query: ListReportsRequest, reporterId?: string
       .orderBy(desc(reports.createdAt), asc(reports.id))
       .limit(query.pageSize)
       .offset((query.page - 1) * query.pageSize),
-    db.select({ count: count() }).from(reports).where(where),
+    db
+      .select({ count: count() })
+      .from(reports)
+      .leftJoin(brands, eq(brands.id, reports.brandId))
+      .leftJoin(products, eq(products.id, reports.productId))
+      .leftJoin(shades, eq(shades.id, reports.shadeId))
+      .where(where),
   ]);
   return {
     items,
@@ -33,6 +69,42 @@ export async function listReports(query: ListReportsRequest, reporterId?: string
       total: total[0].count,
     },
   };
+}
+
+export async function countReportsByStatus(query: ListReportsRequest, reporterId: string | null) {
+  const [row] = await db
+    .select({
+      all: sql<number>`count(*)::int`,
+      pending: sql<number>`count(*) filter (where ${reports.status} = 'pending')::int`,
+      resolved: sql<number>`count(*) filter (where ${reports.status} = 'resolved')::int`,
+      closed: sql<number>`count(*) filter (where ${reports.status} = 'closed')::int`,
+      rejected: sql<number>`count(*) filter (where ${reports.status} = 'rejected')::int`,
+    })
+    .from(reports)
+    .leftJoin(brands, eq(brands.id, reports.brandId))
+    .leftJoin(products, eq(products.id, reports.productId))
+    .leftJoin(shades, eq(shades.id, reports.shadeId))
+    .where(and(...sharedFilters(query, reporterId), issueFilter(query.issueType)));
+  return row;
+}
+
+export async function countReportsByIssue(query: ListReportsRequest, reporterId: string | null) {
+  return db
+    .select({ issueType: reports.issueType, count: count() })
+    .from(reports)
+    .leftJoin(brands, eq(brands.id, reports.brandId))
+    .leftJoin(products, eq(products.id, reports.productId))
+    .leftJoin(shades, eq(shades.id, reports.shadeId))
+    .where(and(...sharedFilters(query, reporterId), statusFilter(query.status)))
+    .groupBy(reports.issueType);
+}
+
+export async function listReporters() {
+  return db
+    .selectDistinct({ id: users.id, name: users.name })
+    .from(reports)
+    .innerJoin(users, eq(users.id, reports.reporterId))
+    .orderBy(asc(users.name));
 }
 
 export async function findReport(id: string) {
@@ -73,7 +145,6 @@ export async function createReport(input: typeof reports.$inferInsert) {
   return row.id;
 }
 
-/** Moves resolved reports past the review window to closed; one audit row each, no actor. */
 export async function closeExpiredReports(reviewDays: number) {
   await db.transaction(async (tx) => {
     const closed = await tx
@@ -95,7 +166,7 @@ export async function closeExpiredReports(reviewDays: number) {
   });
 }
 
-/** Changes the status only while it is still `from`; undefined means it changed in the meantime. */
+/** Returns undefined when the status is no longer `from`. */
 export async function updateReportStatus(id: string, from: ReportStatus, to: ReportStatus, note: string | undefined, actorId: string) {
   const now = new Date();
   const changes = {

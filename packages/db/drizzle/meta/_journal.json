@@ -57,6 +57,13 @@
       "when": 1797693844358,
       "tag": "0007_drop_cross_base_benchmark",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797909730406,
+      "tag": "0008_color_bank_target_map",
+      "breakpoints": true
     }
   ]
 }

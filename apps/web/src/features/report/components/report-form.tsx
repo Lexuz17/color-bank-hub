@@ -7,14 +7,15 @@ import {
   type ReportIssueType,
 } from "@color-bank-hub/contracts/report";
 import { useForm, useStore } from "@tanstack/react-form";
-import { useState } from "react";
 import { useBrands } from "@/api/brands/brand-queries";
 import { useProducts } from "@/api/products/product-queries";
 import { useShades } from "@/api/shades/shade-queries";
 import { SearchSelect } from "@/components/shared/search-select";
 import { Button } from "@/components/ui/button";
+import { DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { apiError, apiErrorReason } from "@/lib/api-error";
 import { cn } from "@/lib/utils";
 import { useCreateReport } from "../hooks/report-mutations";
 import { AttachmentInput } from "./attachment-input";
@@ -24,23 +25,22 @@ const priorities: Priority[] = ["low", "medium", "high"];
 // Nothing is chosen at first: the pickers stay undefined, which the schema treats as absent.
 const defaultValues: Partial<CreateReportRequest> = { description: "", priority: "medium", attachmentKeys: [] };
 
-export function ReportForm() {
+interface Props {
+  onCancel: () => void;
+  onCreated: (id: string) => void;
+}
+
+export function ReportForm({ onCancel, onCreated }: Props) {
   const create = useCreateReport();
-  // Changing the key clears the attachment list after a successful submit.
-  const [formKey, setFormKey] = useState(0);
+  // Which record a report needs depends on the issue type; only the API knows the rule.
+  const missing = apiErrorReason(create.error);
   const form = useForm({
     defaultValues,
     validators: { onSubmit: createReportRequest },
-    onSubmit: ({ value }) =>
-      create.mutate(createReportRequest.parse(value), {
-        onSuccess: () => {
-          form.reset();
-          setFormKey((key) => key + 1);
-        },
-      }),
+    onSubmit: ({ value }) => create.mutate(createReportRequest.parse(value), { onSuccess: (report) => onCreated(report.id) }),
   });
 
-  const { issueType, brandId, productId } = useStore(form.store, (state) => state.values);
+  const { brandId, productId } = useStore(form.store, (state) => state.values);
   const brands = useBrands();
   const products = useProducts();
   const shades = useShades({ productId, pageSize: 100 }, !!productId);
@@ -57,7 +57,7 @@ export function ReportForm() {
 
   return (
     <form
-      className="space-y-5 p-5"
+      className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault();
         void form.handleSubmit();
@@ -67,7 +67,14 @@ export function ReportForm() {
         {(field) => (
           <div className="grid gap-1.5 text-xs font-medium">
             Issue type
-            <Select value={field.state.value ?? null} onValueChange={(value) => value && field.handleChange(value as ReportIssueType)}>
+            <Select
+              value={field.state.value ?? null}
+              onValueChange={(value) => {
+                if (!value) return;
+                create.reset();
+                field.handleChange(value as ReportIssueType);
+              }}
+            >
               <SelectTrigger aria-label="Issue type" className="w-full">
                 <SelectValue placeholder="Select issue type">
                   {(value: ReportIssueType | null) => (value ? reportIssueLabels[value] : null)}
@@ -81,6 +88,7 @@ export function ReportForm() {
                 ))}
               </SelectContent>
             </Select>
+            {field.state.meta.errors.length > 0 && <span className="text-[11px] font-normal text-destructive">Choose the issue type</span>}
           </div>
         )}
       </form.Field>
@@ -125,10 +133,12 @@ export function ReportForm() {
           disabled={!brandId}
           className="h-8"
           onChange={(value) => {
+            create.reset();
             form.setFieldValue("productId", value);
             form.setFieldValue("shadeId", undefined);
           }}
         />
+        {missing === "REPORT_PRODUCT_REQUIRED" && <span className="text-[11px] font-normal text-destructive">{apiError(create.error)}</span>}
       </div>
 
       <form.Field name="shadeId">
@@ -141,8 +151,12 @@ export function ReportForm() {
               options={shadeOptions}
               disabled={!productId}
               className="h-8"
-              onChange={field.handleChange}
+              onChange={(value) => {
+                create.reset();
+                field.handleChange(value);
+              }}
             />
+            {missing === "REPORT_SHADE_REQUIRED" && <span className="text-[11px] font-normal text-destructive">{apiError(create.error)}</span>}
           </div>
         )}
       </form.Field>
@@ -152,7 +166,7 @@ export function ReportForm() {
           <label className="grid gap-1.5 text-xs font-medium">
             Description
             <Textarea
-              rows={5}
+              rows={4}
               maxLength={20000}
               placeholder="Describe the issue clearly…"
               aria-invalid={field.state.meta.errors.length > 0}
@@ -166,7 +180,7 @@ export function ReportForm() {
 
       <div className="grid gap-1.5 text-xs font-medium">
         Attachments
-        <form.Field name="attachmentKeys">{(field) => <AttachmentInput key={formKey} onChange={field.handleChange} />}</form.Field>
+        <form.Field name="attachmentKeys">{(field) => <AttachmentInput onChange={field.handleChange} />}</form.Field>
       </div>
 
       <form.Field name="priority">
@@ -193,9 +207,14 @@ export function ReportForm() {
         )}
       </form.Field>
 
-      <Button type="submit" size="lg" className="w-full" disabled={create.isPending || !issueType}>
-        {create.isPending ? "Submitting…" : "Submit report"}
-      </Button>
+      <DialogFooter>
+        <Button type="button" variant="outline" disabled={create.isPending} onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={create.isPending}>
+          {create.isPending ? "Submitting…" : "Submit report"}
+        </Button>
+      </DialogFooter>
     </form>
   );
 }

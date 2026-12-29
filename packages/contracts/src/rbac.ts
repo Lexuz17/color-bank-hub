@@ -18,14 +18,16 @@ const permissionRoles = {
   // Brands, product formats, products, shades and imports.
   "catalog:write": ["admin", "rnd"],
 
-  // Field-level: shade composition is confidential formulation data.
+  // Field-level: the composition of shades and prototypes is confidential formulation data.
   "shade:viewComposition": ["admin", "rnd", "tsi"],
   "report:create": ["admin", "rnd", "pid", "tsi"],
   "report:resolve": ["admin", "rnd"],
   "prototype:create": ["admin", "pid", "tsi"],
 
-  // Approve, decline, formulate and complete prototype requests.
+  // See every prototype request, formulate and complete them.
   "prototype:process": ["admin", "rnd"],
+  // Approve or decline a pending prototype request.
+  "prototype:decide": ["admin"],
   "user:manage": ["admin"],
 
   // Cut-offs per category; saving re-classifies the category's shades.

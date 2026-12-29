@@ -13,7 +13,6 @@ export function WorkspaceLayout({
   activeSection,
   role,
   userName,
-  onProfile,
 }: {
   children: ReactNode;
   sidebar?: ReactNode;
@@ -23,7 +22,6 @@ export function WorkspaceLayout({
   activeSection: AppSection | null;
   role: Role | null;
   userName: string;
-  onProfile: () => void;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   return (
@@ -31,13 +29,7 @@ export function WorkspaceLayout({
       <a href="#workspace-main" className="sr-only z-50 bg-card p-3 focus:not-sr-only focus:absolute">
         Skip to content
       </a>
-      <AppHeader
-        activeSection={activeSection}
-        role={role}
-        userName={userName}
-        onProfile={onProfile}
-        onOpenSidebar={sidebar ? () => setMobileOpen(true) : undefined}
-      />
+      <AppHeader activeSection={activeSection} role={role} userName={userName} onOpenSidebar={sidebar ? () => setMobileOpen(true) : undefined} />
       <div className="flex min-h-0 flex-1">
         {sidebar && (
           <aside aria-label="Workspace sidebar" className={`hidden shrink-0 flex-col border-r lg:flex ${wideSidebar ? "w-76" : "w-51"}`}>
@@ -51,7 +43,7 @@ export function WorkspaceLayout({
           {footer && <div className="shrink-0 bg-background">{footer}</div>}
         </div>
         {detailPanel && (
-          <aside aria-label="Product detail" className="hidden min-h-0 w-68 shrink-0 self-stretch overflow-y-auto border-l bg-card xl:block">
+          <aside aria-label="Details" className="hidden min-h-0 w-68 shrink-0 self-stretch overflow-y-auto border-l bg-card xl:block">
             {detailPanel}
           </aside>
         )}

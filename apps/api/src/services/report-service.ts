@@ -21,8 +21,14 @@ import { verifyUpload } from "#api/services/upload-service.js";
 // Admin and R&D (report:resolve) see every report; everyone else only their own.
 export async function listReports(query: ListReportsRequest, user: AuthUser): Promise<ReportListResponse> {
   await repository.closeExpiredReports(env.reportReviewDays);
-  const canSeeAll = can(user.role, "report:resolve");
-  const page = await repository.listReports(query, canSeeAll ? undefined : user.id);
+  const seesAll = can(user.role, "report:resolve") && query.scope === "all";
+  const reporterId = seesAll ? (query.reporterId ?? null) : user.id;
+  const [page, counts, issueCounts, reporters] = await Promise.all([
+    repository.listReports(query, reporterId),
+    repository.countReportsByStatus(query, reporterId),
+    repository.countReportsByIssue(query, reporterId),
+    seesAll ? repository.listReporters() : [],
+  ]);
   // Attachments are stored as object keys; clients get signed links.
   const items = await Promise.all(
     page.items.map(async ({ report, ...related }) => ({
@@ -38,7 +44,7 @@ export async function listReports(query: ListReportsRequest, user: AuthUser): Pr
       attachments: await Promise.all((report.attachmentKeys ?? []).map(async (key) => ({ key, url: await presignDownload(key) }))),
     })),
   );
-  return { ...page, items };
+  return { ...page, items, counts, issueCounts, reporters };
 }
 
 export async function findReport(id: string, user: AuthUser): Promise<ReportResponse> {

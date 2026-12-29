@@ -1,7 +1,7 @@
 import type { UpdateReportRequest } from "@color-bank-hub/contracts/report";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { apiError } from "@/lib/api-error";
+import { apiError, apiErrorReason } from "@/lib/api-error";
 import { createReport, updateReport } from "../api/reports.api";
 
 export function useCreateReport() {
@@ -12,7 +12,11 @@ export function useCreateReport() {
       await queryClient.invalidateQueries({ queryKey: ["reports"] });
       toast.success("Report submitted");
     },
-    onError: (error) => toast.error(apiError(error)),
+    onError: (error) => {
+      const reason = apiErrorReason(error);
+      if (reason === "REPORT_SHADE_REQUIRED" || reason === "REPORT_PRODUCT_REQUIRED") return;
+      toast.error(apiError(error));
+    },
   });
 }
 

@@ -1,5 +1,6 @@
 import { colorMetrics } from "@color-bank-hub/contracts/color";
 import { type DataInputIssue, dataInputRow } from "@color-bank-hub/contracts/data-input";
+import type { BenchmarkNames } from "@color-bank-hub/contracts/shade";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -15,6 +16,8 @@ import { apiError } from "@/lib/api-error";
 import { uploadFile } from "@/lib/upload";
 import { useCommitDataInput, usePreviewDataInput } from "../hooks/data-input-mutations";
 import { readComposition } from "../utils/composition";
+import { BenchmarkList } from "./benchmark-list";
+import { SuggestInput } from "./suggest-input";
 
 const defaultValues = {
   brand: "",
@@ -27,18 +30,14 @@ const defaultValues = {
   ingredientsInci: "",
   mayContain: "",
   composition: "",
-  benchmarkBrand: "",
-  benchmarkProduct: "",
-  benchmarkShade: "",
+  benchmarks: [] as BenchmarkNames[],
 };
 type Values = typeof defaultValues;
+type TextFieldName = Exclude<keyof Values, "benchmarks">;
 
 const originLabels = { own: "Own", external: "External" };
 const blank = (text: string) => text.trim() || undefined;
 const cardClass = "space-y-4 rounded-lg bg-card p-5 shadow-sm";
-
-// The API names the benchmark as one field; the form has three inputs, so its errors show under the first.
-const fieldName = (path: string) => (path === "benchmark" ? "benchmarkBrand" : path);
 
 export function ManualForm() {
   const brands = useBrands();
@@ -64,9 +63,8 @@ export function ManualForm() {
     const composition = compositionText ? readComposition(compositionText) : undefined;
     if (compositionText && !composition) issues.composition = "Write it as name: percent; name: percent";
 
-    const benchmark = { brand: blank(value.benchmarkBrand), product: blank(value.benchmarkProduct), shade: blank(value.benchmarkShade) };
-    const benchmarkFilled = Object.values(benchmark).filter(Boolean).length;
-    if (benchmarkFilled > 0 && benchmarkFilled < 3) issues.benchmarkBrand = "Fill brand, product and shade together, or leave all empty";
+    const benchmarks = value.benchmarks.filter((item) => item.brand);
+    if (benchmarks.some((item) => !item.shade)) issues.benchmarks = "Select a product and a shade for every benchmark";
 
     const row = {
       origin: known ? (known.isOwn ? "own" : "external") : blank(value.origin),
@@ -79,7 +77,7 @@ export function ManualForm() {
       ingredientsInci: blank(value.ingredientsInci),
       mayContain: blank(value.mayContain),
       composition,
-      benchmark: benchmarkFilled === 3 ? benchmark : undefined,
+      benchmarks,
     };
     return { row, issues };
   }
@@ -93,7 +91,7 @@ export function ManualForm() {
         const result = dataInputRow.safeParse(row);
         const fields: Record<string, string> = { ...issues };
         if (!result.success) {
-          for (const zodIssue of result.error.issues) fields[fieldName(String(zodIssue.path[0]))] ??= zodIssue.message;
+          for (const zodIssue of result.error.issues) fields[String(zodIssue.path[0])] ??= zodIssue.message;
         }
         return Object.keys(fields).length > 0 ? { fields } : undefined;
       },
@@ -104,7 +102,7 @@ export function ManualForm() {
       try {
         const checked = (await preview.mutateAsync({ rows: [row] })).rows[0];
         if (checked.errors.length > 0) {
-          setApiErrors(Object.fromEntries(checked.errors.map((error: DataInputIssue) => [fieldName(error.path), error.message])));
+          setApiErrors(Object.fromEntries(checked.errors.map((error: DataInputIssue) => [error.path, error.message])));
           return;
         }
         for (const warning of checked.warnings) toast.info(warning.message);
@@ -133,6 +131,9 @@ export function ManualForm() {
   const { brand, hex, productName } = useStore(form.store, (state) => state.values);
   const knownBrand = brandIsKnown(brand);
   const brandProducts = (products.data ?? []).filter((product) => !knownBrand || product.brandId === knownBrand.id);
+  const brandNames = (brands.data ?? []).map((item) => item.name);
+  // Two brands can have a product with the same name.
+  const productNames = [...new Set(brandProducts.map((product) => product.name))];
   const color = /^#[\da-fA-F]{6}$/.test(hex.trim()) ? colorMetrics(hex.trim()) : null;
   const autoFields = [
     ["HSL: Hue", color?.hslH],
@@ -148,7 +149,7 @@ export function ManualForm() {
     const local = field.state.meta.errors[0];
     return apiErrors[name] ?? (local ? String(local) : undefined);
   };
-  const text = (name: keyof Values, label: string, options: { required?: boolean; placeholder?: string; list?: string } = {}) => (
+  const text = (name: TextFieldName, label: string, options: { required?: boolean; placeholder?: string } = {}) => (
     <form.Field name={name}>
       {(field) => (
         <label className="grid gap-1.5 text-xs font-medium">
@@ -158,7 +159,6 @@ export function ManualForm() {
           </span>
           <Input
             value={field.state.value}
-            list={options.list}
             placeholder={options.placeholder}
             maxLength={255}
             aria-invalid={!!message(name, field)}
@@ -169,10 +169,36 @@ export function ManualForm() {
       )}
     </form.Field>
   );
-  const longText = (name: keyof Values, label: string, options: { required?: boolean; placeholder?: string } = {}) => (
+  const suggestText = (
+    name: TextFieldName,
+    label: string,
+    options: { suggestions: string[]; emptyText: string; required?: boolean; placeholder?: string },
+  ) => (
     <form.Field name={name}>
       {(field) => (
-        <label className="grid gap-1.5 text-xs font-medium">
+        <div className="grid content-start gap-1.5 text-xs font-medium">
+          <label htmlFor={`manual-${name}`}>
+            {label}
+            {options.required && <span className="text-destructive"> *</span>}
+          </label>
+          <SuggestInput
+            id={`manual-${name}`}
+            value={field.state.value}
+            onChange={field.handleChange}
+            suggestions={options.suggestions}
+            emptyText={options.emptyText}
+            placeholder={options.placeholder}
+            invalid={!!message(name, field)}
+          />
+          {message(name, field) && <span className="text-[11px] font-normal text-destructive">{message(name, field)}</span>}
+        </div>
+      )}
+    </form.Field>
+  );
+  const longText = (name: TextFieldName, label: string, options: { required?: boolean; placeholder?: string } = {}) => (
+    <form.Field name={name}>
+      {(field) => (
+        <label className="grid content-start gap-1.5 text-xs font-medium">
           <span>
             {label}
             {options.required && <span className="text-destructive"> *</span>}
@@ -202,7 +228,12 @@ export function ManualForm() {
       <section className={cardClass}>
         <h2 className="text-sm font-medium">Basic info</h2>
         <div className="grid gap-4 md:grid-cols-3">
-          {text("brand", "Brand", { required: true, placeholder: "e.g. Emina", list: "manual-brands" })}
+          {suggestText("brand", "Brand", {
+            required: true,
+            placeholder: "e.g. Emina",
+            suggestions: brandNames,
+            emptyText: "New brand, created when you save",
+          })}
           <form.Field name="origin">
             {(field) => (
               <div className="grid gap-1.5 text-xs font-medium">
@@ -260,20 +291,15 @@ export function ManualForm() {
               </div>
             )}
           </form.Field>
-          {text("productName", "Product name", { required: true, placeholder: "e.g. Jelly Stain", list: "manual-products" })}
+          {suggestText("productName", "Product name", {
+            required: true,
+            placeholder: "e.g. Jelly Stain",
+            suggestions: productNames,
+            emptyText: "New product, created when you save",
+          })}
           {text("shadeName", "Shade name", { required: true, placeholder: "e.g. 01 Autumn Bell" })}
           {text("sku", "SKU", { placeholder: "e.g. EM-JS-08" })}
         </div>
-        <datalist id="manual-brands">
-          {brands.data?.map((item) => (
-            <option key={item.id} value={item.name} />
-          ))}
-        </datalist>
-        <datalist id="manual-products">
-          {brandProducts.map((item) => (
-            <option key={item.id} value={item.name} />
-          ))}
-        </datalist>
         <div className="grid gap-4 md:grid-cols-2" key={formKey}>
           <ImageUpload label="Photo on lips" onFileChange={setLipPhoto} />
           <ImageUpload label="Photo of swatch" onFileChange={setSwatchPhoto} />
@@ -325,14 +351,9 @@ export function ManualForm() {
       <section className={cardClass}>
         <h2 className="text-sm font-medium">References &amp; ingredients</h2>
         <div className="grid gap-4 md:grid-cols-2">
-          <div className="space-y-2">
-            <p className="text-xs font-medium">Benchmark reference</p>
-            <div className="grid gap-2 sm:grid-cols-3">
-              {text("benchmarkBrand", "Brand", { placeholder: "e.g. Dinto", list: "manual-brands" })}
-              {text("benchmarkProduct", "Product", { placeholder: "e.g. Blur-Glowy Tint" })}
-              {text("benchmarkShade", "Shade", { placeholder: "e.g. 204 Modestia" })}
-            </div>
-          </div>
+          <form.Field name="benchmarks">
+            {(field) => <BenchmarkList value={field.state.value} onChange={field.handleChange} error={message("benchmarks", field)} />}
+          </form.Field>
           {longText("composition", "Color composition (own brands)", { placeholder: "e.g. Red 7008: 29.7; Orange 205: 23.7" })}
           {longText("ingredientsInci", "Full ingredients", { required: true, placeholder: "e.g. Isododecane, Dimethicone, …" })}
           {longText("mayContain", "May contain", { placeholder: "e.g. CI 77891, CI 16035" })}

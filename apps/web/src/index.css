@@ -9,12 +9,15 @@
   body {
     @apply m-0 min-w-80 font-sans antialiased bg-background text-foreground;
   }
+
   * {
     @apply border-border outline-ring/50;
   }
+
   html {
     @apply font-sans;
   }
+
   /* Tailwind v4 resets buttons to the default arrow. */
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]) {
@@ -141,7 +144,7 @@
   --muted-foreground: #77716d;
   --accent: #f5e9e4;
   --accent-foreground: #8f4938;
-  --destructive: #a34b3c;
+  --destructive: #c81e1e;
   --border: #e5dfdb;
   --input: #d5ccc6;
   --ring: #bd6043;

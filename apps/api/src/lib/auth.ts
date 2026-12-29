@@ -23,6 +23,9 @@ export const auth = betterAuth({
 
   advanced: { database: { generateId: "uuid" } },
 
+  session: { expiresIn: 60 * 60 * 24, updateAge: 60 * 60 }, // Signed out after 1 day without use
+  // session: { expiresIn: 60 * 5, updateAge: 60 }, // Signed out after 5 minutes without use.
+
   emailAndPassword: { enabled: env.isDevelopment, disableSignUp: true },
   socialProviders,
 

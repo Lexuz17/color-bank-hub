@@ -28,7 +28,7 @@ test.describe("Color Database Feature", () => {
     await expect(page.getByRole("img", { name: "Shade #aa6d78" })).toBeVisible();
 
     // Detail panel header should not be present
-    await expect(page.locator(":visible").filter({ hasText: "PRODUCT DETAIL" })).toHaveCount(0);
+    await expect(page.locator(":visible").filter({ hasText: "SHADE DETAIL" })).toHaveCount(0);
   });
 
   test("uses the expected colors for undertone and season labels", async ({ page }) => {
